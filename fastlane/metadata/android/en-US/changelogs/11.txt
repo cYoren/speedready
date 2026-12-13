@@ -1,0 +1,2 @@
+When you look up a word, you now see its own dictionary entry before any table of its forms.
+Settings has a new switch for anonymous usage data. It counts which screens you open and how fast you read. It does not include your books or the words you look up, and you can turn it off at any time.
