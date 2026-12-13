@@ -14,7 +14,7 @@
 const PostHog=(function(){
   const KEY='phc_xiF5C5q2NPD6oMh5A2VdUWT7UULDUW8SCGTKZVM7i7mm';
   const HOST='https://us.i.posthog.com/batch/';
-  const VERSION='1.0.10';                    // the reader build: Android's versionName, the iOS bundle version
+  const VERSION='1.0.11';                    // the reader build: Android's versionName, the iOS bundle version
   const OPT_KEY='sr:analytics', ID_KEY='sr:anon';
   const BLOCKED=/(email|name|token|password|secret|message|text|query|prompt|content|transcript|note|title|file|path|url|book|sentence)/i;
 
