@@ -25,8 +25,11 @@ case "$ARCH" in
 esac
 
 ABI=cp${PYVER//./}
+REQ="$(cd "$(dirname "$0")/.." && pwd)/packaging/linux/requirements-wheels.txt"
+[ -f "$REQ" ] || { echo "missing $REQ" >&2; exit 1; }
 mkdir -p "$DEST"
 exec /usr/bin/python3 -m pip download --dest "$DEST" --only-binary=:all: \
+  --require-hashes --no-deps \
   --platform "$PLAT" "${EXTRA[@]}" \
   --python-version "$PYVER" --implementation cp --abi "$ABI" \
-  simplemma piper-tts pathvalidate onnxruntime
+  -r "$REQ"

@@ -25,6 +25,7 @@ ID=io.github.cyoren.speedready
 
 STAGE=$(mktemp -d "${TMPDIR:-/tmp}/speedready-deb.XXXXXX")
 trap 'rm -rf "$STAGE"' EXIT
+chmod 755 "$STAGE"
 
 install -d "$STAGE/DEBIAN" \
   "$STAGE/usr/bin" \
@@ -59,6 +60,11 @@ for w in wheels:
         z.extractall(dest)
 PY
 
+# Normalize permissions: checkout modes and wheel zip entries can be 0700/0600,
+# which would make the installed files unreadable for normal users.
+find "$STAGE/usr" -type d -exec chmod 755 {} +
+find "$STAGE/usr" -type f -exec chmod 644 {} +
+
 install -m755 "$ROOT/packaging/linux/speedready-launcher.sh" "$STAGE/usr/bin/speedready"
 install -m644 "$ROOT/packaging/$ID.desktop" "$STAGE/usr/share/applications/$ID.desktop"
 install -m644 "$ROOT/packaging/$ID.metainfo.xml" "$STAGE/usr/share/metainfo/$ID.metainfo.xml"
@@ -68,6 +74,7 @@ install -m644 "$ROOT/packaging/icons/256.png" "$STAGE/usr/share/icons/hicolor/25
 install -m644 "$ROOT/LICENSE" "$STAGE/usr/share/doc/speedready/copyright"
 
 INSTALLED_KB=$(du -sk "$STAGE" | cut -f1)
+PYNEXT=$(echo "$PYVER" | awk -F. '{print $1"."($2+1)}')
 cat > "$STAGE/DEBIAN/control" <<EOF
 Package: speedready
 Version: $VERSION
@@ -75,7 +82,7 @@ Section: education
 Priority: optional
 Architecture: $ARCH
 Installed-Size: $INSTALLED_KB
-Depends: python3 (>= $PYVER), python3-gi, python3-gi-cairo, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-pangocairo-1.0
+Depends: python3 (>= $PYVER), python3 (<< $PYNEXT), python3-gi, python3-gi-cairo, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-pangocairo-1.0
 Recommends: libnotify4
 Maintainer: cYoren <32225578+cYoren@users.noreply.github.com>
 Homepage: https://github.com/cYoren/speedready

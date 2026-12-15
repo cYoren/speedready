@@ -71,9 +71,22 @@ def main() -> int:
     out = Path(args[0])
     debs = [Path(p) for p in args[1:]]
 
-    dists = out / "dists" / SUITE
-    if dists.exists():
-        shutil.rmtree(dists)
+    key = os.environ.get("APT_GPG_KEY")
+    if not key:
+        print("APT_GPG_KEY not set: aborted before touching the repository", file=sys.stderr)
+        return 1
+    probe = subprocess.run(["gpg", "--batch", "--list-secret-keys", key],
+                           capture_output=True, text=True)
+    if probe.returncode != 0 or not probe.stdout.strip():
+        print(f"APT_GPG_KEY {key!r} not found in the GPG keyring: aborted",
+              file=sys.stderr)
+        return 1
+
+    out.mkdir(parents=True, exist_ok=True)
+    dists_tmp = out / f"dists.tmp.{os.getpid()}"
+    if dists_tmp.exists():
+        shutil.rmtree(dists_tmp)
+    dists = dists_tmp / SUITE
     (dists / COMPONENT).mkdir(parents=True, exist_ok=True)
 
     by_arch: dict[str, list[str]] = {}
@@ -119,13 +132,20 @@ def main() -> int:
     )
     (dists / "Release").write_text(release)
 
-    key = os.environ.get("APT_GPG_KEY")
-    if not key:
-        print("APT_GPG_KEY not set: wrote Release but no InRelease", file=sys.stderr)
-        return 1
     subprocess.run(["gpg", "--batch", "--yes", "--local-user", key,
                     "--clearsign", "--output", str(dists / "InRelease"),
                     str(dists / "Release")], check=True)
+    keyring = subprocess.run(["gpg", "--batch", "--armor", "--export", key],
+                             check=True, capture_output=True)
+    (out / "key.asc").write_bytes(keyring.stdout)
+
+    final = out / "dists"
+    old = out / f"dists.old.{os.getpid()}"
+    if final.exists():
+        final.rename(old)
+    dists_tmp.rename(final)
+    if old.exists():
+        shutil.rmtree(old)
     print(f"wrote {out} with {len(debs)} package(s)")
     return 0
 
