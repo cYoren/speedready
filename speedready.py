@@ -144,7 +144,7 @@ GLOSS_OVERRIDES={('de','pt'):{
 TEXT={
  'en':{
   'open':'Open (O)','play':'Play (space)','mode':'Mode (M)','words_step':'words per step ( [ ] )','speed':'words per minute (↑ ↓ = 5, shift = 25)',
-  'chapters':'Chapters (C)','settings':'Settings (S)','fullscreen':'Fullscreen (F11)','read_along':'Read along: speech sets the pace (A)','speak':'Speak sentence (P)',
+  'chapters':'Chapters (C)','settings':'Settings (S)','support':'Support Speedready','fullscreen':'Fullscreen (F11)','read_along':'Read along: speech sets the pace (A)','speak':'Speak sentence (P)',
   'pacer':'Pacer','rsvp':'RSVP','unknown':'unknown','learned':'learned','web_dictionary':'open in web dictionary','pronounce':'pronounce',
   'translate_selected':'Translate selected text','cancel_selection':'Cancel selection','translate_hint':'Select text, or long-press a word and tap the last word.',
   'welcome_title':'Welcome to Speedready','welcome':'Read in another language without losing the flow.','your_language':'Which language do you speak?','continue':'Continue',
@@ -165,7 +165,7 @@ TEXT={
  },
  'pt':{
   'open':'Abrir (O)','play':'Reproduzir (espaço)','mode':'Modo (M)','words_step':'palavras por passo ( [ ] )','speed':'palavras por minuto (↑ ↓ = 5, shift = 25)',
-  'chapters':'Capítulos (C)','settings':'Configurações (S)','fullscreen':'Tela cheia (F11)','read_along':'Leitura em voz alta acompanhando o texto (A)','speak':'Ouvir frase (P)',
+  'chapters':'Capítulos (C)','settings':'Configurações (S)','support':'Apoiar o Speedready','fullscreen':'Tela cheia (F11)','read_along':'Leitura em voz alta acompanhando o texto (A)','speak':'Ouvir frase (P)',
   'pacer':'Leitura','rsvp':'RSVP','unknown':'desconhecida','learned':'aprendida','web_dictionary':'abrir no dicionário web','pronounce':'ouvir pronúncia',
   'translate_selected':'Traduzir trecho selecionado','cancel_selection':'Cancelar seleção','translate_hint':'Selecione um trecho ou segure uma palavra e toque na última.',
   'welcome_title':'Bem-vinda ao Speedready','welcome':'Leia em outro idioma sem perder o ritmo.','your_language':'Qual idioma você fala?','continue':'Continuar',
@@ -744,10 +744,10 @@ class Win(Adw.ApplicationWindow):
         s.wpm.connect('value-changed',lambda w:s.reading_pref_changed('wpm',int(w.get_value())));hb.pack_start(s.wpm);hb.pack_start(Gtk.Label(label='wpm',css_classes=['dim-label']))
         s.chapters=Gtk.ListBox(css_classes=['navigation-sidebar','chapters'],selection_mode=Gtk.SelectionMode.SINGLE);s.chapters.connect('row-activated',lambda lb,row:(s.split.set_show_sidebar(False),s.goto(row.idx,keep_playing=True)))
         s.chapbtn=B('view-list-symbolic','chapters',lambda:s.split.set_show_sidebar(not s.split.get_show_sidebar()))
-        menu=Gio.Menu();menu.append(s.t('settings'),'win.settings');menu.append(s.t('shortcuts'),'win.shortcuts');menu.append(s.t('about'),'win.about')
+        menu=Gio.Menu();menu.append(s.t('settings'),'win.settings');menu.append(s.t('shortcuts'),'win.shortcuts');menu.append(s.t('about'),'win.about');menu.append(s.t('support'),'win.support')
         s.menubtn=Gtk.MenuButton(icon_name='open-menu-symbolic',tooltip_text=s.t('menu'),menu_model=menu);s.menubtn.set_focus_on_click(False)
         s.tip_widgets['menu']=s.menubtn;s.menu_model=menu;hb.pack_end(s.menubtn)
-        for _n,_f in(('settings',s.settings),('shortcuts',s.shortcuts),('about',s.about)):
+        for _n,_f in(('settings',s.settings),('shortcuts',s.shortcuts),('about',s.about),('support',s.support)):
             _a=Gio.SimpleAction.new(_n,None);_a.connect('activate',lambda a,p,f=_f:f());s.add_action(_a)
         s.fullbtn=B('view-fullscreen-symbolic','fullscreen',s.toggle_full);hb.pack_end(s.fullbtn);hb.pack_end(s.chapbtn)
         s.bookmarksbtn=B('user-bookmarks-symbolic','bookmarks',s.bookmarks_dialog);hb.pack_end(s.bookmarksbtn);s.bookmarkbtn=B('non-starred-symbolic','bookmark',s.toggle_bookmark);hb.pack_end(s.bookmarkbtn)
@@ -813,7 +813,7 @@ class Win(Adw.ApplicationWindow):
         for b,key in s.dict_buttons:b.set_tooltip_text(s.t(key))
         s.sel_close.set_tooltip_text(s.t('cancel_selection'));s.unkbtn.set_label(s.t('unknown'));s.learnbtn.set_label(s.t('learned'));s.set_mode(s.cfg['mode'])
         s.menu_model.remove_all()            # menu labels are translated too
-        for key in('settings','shortcuts','about'):s.menu_model.append(s.t(key),'win.'+key)
+        for key in('settings','shortcuts','about','support'):s.menu_model.append(s.t(key),'win.'+key)
         s.update_banner();s.show()
     def onboarding(s):
         """First run: pick a language. A list, not a dropdown - a ComboRow popup is clipped inside a dialog."""
@@ -847,13 +847,17 @@ class Win(Adw.ApplicationWindow):
     # ---- about / shortcuts
     def about(s):
         d=Adw.AboutDialog(application_name='Speedready',application_icon=APP_ID,version=VERSION,
-            developer_name='cYoren',license_type=Gtk.License.MIT,
+            developer_name='cYoren',license_type=Gtk.License.AGPL_3_0,
             comments=s.t('about_comments'),
             website='https://github.com/cYoren/speedready',
-            issue_url='https://github.com/cYoren/speedready/issues')
+            issue_url='https://github.com/cYoren/speedready/issues',
+            support_url='https://ko-fi.com/gustvmar')
+        d.add_link('GitHub Sponsors','https://github.com/sponsors/cYoren')
         d.add_credit_section('Data',['Wiktionary via kaikki.org','hermitdave/FrequencyWords'])
         d.add_credit_section('Speech',['Piper (rhasspy)'])
         d.present(s)
+    def support(s):
+        Gtk.UriLauncher(uri='https://ko-fi.com/gustvmar').launch(s,None,None)
     def shortcuts(s):
         items=[('Reading',[('space','Play / pause'),('Left Right','Skip ten words'),('Page_Up Page_Down','Skip a page'),
                            ('Up Down','Speed'),('bracketleft bracketright','Words per step'),('m','Pacer or RSVP'),('r','Replay sentence')]),
