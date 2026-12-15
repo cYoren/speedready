@@ -8,11 +8,12 @@ Categories:
   - Reading
   - Science & Education
   - Translation & Dictionary
-License: MIT
+License: AGPL-3.0-only
 AuthorName: cYoren
 SourceCode: https://github.com/cYoren/speedready
 IssueTracker: https://github.com/cYoren/speedready/issues
 Changelog: https://github.com/cYoren/speedready/releases
+Donate: https://ko-fi.com/gustvmar
 
 AutoName: Speedready
 
@@ -22,7 +23,7 @@ Binaries: https://github.com/cYoren/speedready/releases/download/v%v/speedready-
 Builds:
   - versionName: 1.0.10
     versionCode: 10
-    commit: 0e4ea0831628e8d3d1142715db77bdc6fd4239c1
+    commit: d7d5afa52df602ef802274e8e73ba7101b4e1a4f
     subdir: android/app
     gradle:
       - yes

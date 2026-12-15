@@ -256,6 +256,16 @@ every installed build at once. The desktop state (anonymous id) is `~/.config/sp
 node tests/posthog.cjs
 ```
 
+## Support
+
+Speedready is free software and stays that way. If it helps you read, you can tip:
+
+- Ko-fi: https://ko-fi.com/gustvmar
+- GitHub Sponsors: https://github.com/sponsors/cYoren
+- PIX (Brazil): `6a68c216-64c3-48c8-99dd-e90b74281936`
+
+The menu item **Support Speedready** opens Ko-fi; the About dialog links both pages.
+
 ## Licence and name
 
 AGPL-3.0, see [LICENSE](LICENSE). A modified copy that people reach over a network has to publish its
