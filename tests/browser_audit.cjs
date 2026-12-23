@@ -84,6 +84,40 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'dist/audit'),base=pr
   await p.locator('#b-library').click();await p.locator('#discover summary').first().click();await p.waitForFunction(()=>catalogIndex!==null);
   checks.push('Saved book and previously loaded catalog reopen offline with updated app assets');
   await context.setOffline(false);
+  // Run the shipping extension bridge against the real reader with a synthetic tab handoff.
+  await p.evaluate(()=>{
+    closeSheets();location.hash='text=audit';
+    LS.set('marks:ext:ephemeral',[1]);LS.set('prefs:ext:ephemeral',{tts:true});
+    window.chrome.storage={session:{get:async key=>({[key]:{title:'Article',lang:'en',
+      text:'First paragraph.\n\nPage 42\n\nCafé\n\nFinal paragraph.',headings:[['Café',2]]}}),remove:async()=>{}},
+      local:{get:async()=>({extMode:'rsvp',extWpm:350})}};
+  });
+  const previous=await p.evaluate(()=>LS.get('lastBook'));
+  await p.addScriptTag({path:path.join(root,'chrome/bridge.js')});
+  await p.waitForFunction(()=>document.getElementById('sr-save'));
+  assert.deepEqual(await p.evaluate(()=>[S.book.chapters,S.bookmarks,S.mode,S.wpm,S.tts]),[[['Café',2]],[],'rsvp',350,false]);
+  await p.evaluate(async()=>{
+    $('#chapters button').click();toggleBookmark();
+    await $('#book-lang').onchange({target:{value:'fr'}});save();
+  });
+  assert.deepEqual(await p.evaluate(()=>[S.book.words[S.i],S.bookmarks,S.mode,LS.get('lastBook'),
+    lib().some(b=>b.id==='ext:ephemeral'),LS.get('marks:ext:ephemeral'),LS.get('pos:ext:ephemeral',null)]),
+    ['Café',[2],'rsvp',previous,false,[1],null]);
+  await p.evaluate(async()=>{
+    const proto=IDBObjectStore.prototype,realPut=proto.put;
+    proto.put=function(...args){
+      proto.put=realPut;
+      const req=realPut.apply(this,args);
+      req.addEventListener('success',()=>{try{req.transaction.abort()}catch{}});
+      return req;
+    };
+    try{await $('#sr-save').onclick()}finally{proto.put=realPut}
+  });
+  assert.equal(await p.evaluate(()=>$('#sr-save').disabled),false);
+  assert((await p.locator('#toast').innerText()).includes('could not save'));
+  await p.evaluate(()=>$('#sr-save').onclick());
+  assert.deepEqual(await p.evaluate(async()=>[$('#sr-save').disabled,(await libraryBook(lib()[0].id)).lang,lib()[0].title]),[true,'fr','Article']);
+  checks.push('Extension chapter offsets, temporary reading state, failed save and retry');
   assert.equal(errors.length,0,errors.join('\n'));await fs.writeFile(path.join(out,'results.json'),JSON.stringify({checks,a11y,errors},null,2));
   const violations=a11y.flatMap(r=>r.violations.map(v=>({theme:r.theme,surface:r.surface,...v})));console.log(JSON.stringify({checks,violations},null,2));
   assert.equal(violations.length,0,'Accessibility violations: '+violations.map(v=>v.id).join(', '));
