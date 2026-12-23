@@ -104,8 +104,14 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'dist/audit'),base=pr
     lib().some(b=>b.id==='ext:ephemeral'),LS.get('marks:ext:ephemeral'),LS.get('pos:ext:ephemeral',null)]),
     ['Café',[2],'rsvp',previous,false,[1],null]);
   await p.evaluate(async()=>{
-    const real=saveBook;saveBook=async()=>{throw Error('QuotaExceededError')};
-    try{await $('#sr-save').onclick()}finally{saveBook=real}
+    const proto=IDBObjectStore.prototype,realPut=proto.put;
+    proto.put=function(...args){
+      proto.put=realPut;
+      const req=realPut.apply(this,args);
+      req.addEventListener('success',()=>{try{req.transaction.abort()}catch{}});
+      return req;
+    };
+    try{await $('#sr-save').onclick()}finally{proto.put=realPut}
   });
   assert.equal(await p.evaluate(()=>$('#sr-save').disabled),false);
   assert((await p.locator('#toast').innerText()).includes('could not save'));

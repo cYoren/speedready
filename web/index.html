@@ -803,8 +803,18 @@ function fit(gloss,word){          // keep only what fits above the word, so the
 // so it works offline afterwards. Translations always go into S.native, the reader's language.
 const pairName=(s,t)=>`${s.toUpperCase()}→${t.toUpperCase()}`;
 function idb(mode,fn){return new Promise((ok,no)=>{
-  const r=indexedDB.open('speedready',1);r.onupgradeneeded=()=>r.result.createObjectStore('dicts');r.onerror=()=>no(r.error);
-  r.onsuccess=()=>{const tx=r.result.transaction('dicts',mode),q=fn(tx.objectStore('dicts'));tx.oncomplete=()=>ok(q.result);tx.onerror=()=>no(tx.error)};
+  const r=indexedDB.open('speedready',1);
+  r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('dicts'))r.result.createObjectStore('dicts')};
+  r.onerror=()=>no(r.error||new Error('IndexedDB open failed'));
+  r.onblocked=()=>no(new Error('IndexedDB open blocked'));
+  r.onsuccess=()=>{
+    try{
+      const tx=r.result.transaction('dicts',mode),q=fn(tx.objectStore('dicts'));
+      tx.oncomplete=()=>ok(q?.result);
+      tx.onerror=()=>no(tx.error||q?.error||new Error('IndexedDB transaction failed'));
+      tx.onabort=()=>no(tx.error||q?.error||new Error('IndexedDB transaction aborted'));
+    }catch(e){no(e)}
+  };
 })}
 async function unpack(buf){   // gzip from a static host, or already unpacked by a server that sent Content-Encoding
   const b=new Uint8Array(buf);
