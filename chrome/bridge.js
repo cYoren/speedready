@@ -20,23 +20,23 @@
     if (S.book && document.getElementById('splash').classList.contains('hidden')) { clearInterval(t); ok(); } }, 100); });
   const fileName = title => (title || 'Page').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 120);
 
-  function attachHeadings(book, headings) {
-    if (!Array.isArray(headings) || !headings.length || !book.paras?.length) return;
-    book.chapters = headings
-      .map(([name, pIdx]) => [name, book.paras[pIdx] ?? 0])
-      .filter(([, wi]) => wi >= 0 && wi < book.words.length);
-  }
-
   function addSaveButton(book) {
     const header = document.querySelector('header');
     if (!header || document.getElementById('sr-save')) return;
     const btn = Object.assign(document.createElement('button'), {id: 'sr-save', className: 'btn icon', textContent: '☆', title: 'Save to library'});
     btn.setAttribute('aria-label', 'Save to library');
     btn.onclick = async () => {
-      const savedBook = {...book, id: 'ext:' + Date.now() + ':' + book.words.length};
-      await saveBook(savedBook).catch(() => {});
-      btn.textContent = '★';
       btn.disabled = true;
+      const savedBook = {...book, id: 'ext:' + Date.now() + ':' + book.words.length};
+      delete savedBook.temporary;
+      try { await saveBook(savedBook); }
+      catch {
+        btn.disabled = false;
+        toast(T('storage_notice'));
+        return;
+      }
+      btn.textContent = '★';
+      buildLibrary();
       toast('Saved to library');
     };
     const closeBtn = document.getElementById('sr-close');
@@ -77,14 +77,13 @@
     if (!payload) return;
 
     await ready();
-    const prevLast = LS.get('lastBook', 'starter');
-    const book = textToBook(payload.text, fileName(payload.title), 'ext:ephemeral', payload.lang || '');
+    const book = textToBook(payload.text, fileName(payload.title), 'ext:ephemeral', payload.lang || '', payload.headings);
     if (!book.words.length) return;
-    attachHeadings(book, payload.headings);
+    book.temporary = true;
     await loadBook(book, 0);
-    if (prevLast) LS.set('lastBook', prevLast); // keep ephemeral web reads from overwriting real book bookmarks
 
     const prefs = await chrome.storage?.local?.get?.(['extMode', 'extWpm']).catch(() => ({})) ?? {};
+    if (S.book !== book) return;
     const desiredMode = prefs.extMode || LS.get('extMode', 'pacer');
     const desiredWpm = Number(prefs.extWpm || LS.get('extWpm', LS.get('wpm', 280))) || 280;
     if (typeof setMode === 'function') setMode(desiredMode === 'rsvp' ? 'rsvp' : 'pacer');

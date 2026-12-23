@@ -1139,7 +1139,8 @@ function toggleBookmark(){
   const hit=S.bookmarks.find(m=>Math.abs(m-S.i)<5);
   if(hit!==undefined)S.bookmarks=S.bookmarks.filter(m=>m!==hit);
   else{S.bookmarks.push(S.i);S.bookmarks.sort((a,b)=>a-b)}
-  LS.set(marksKey(),S.bookmarks);buildMarks();updateStar();
+  if(!S.book.temporary)LS.set(marksKey(),S.bookmarks);
+  buildMarks();updateStar();
   toast(hit!==undefined?T('remove_bookmark'):T('add_bookmark'));
 }
 function updateStar(){$('#b-mark').textContent=atBookmark()?'★':'☆'}
@@ -1198,8 +1199,8 @@ addEventListener('keydown',e=>{
 let saveTimer=null;
 const bookKey=()=>'pos:'+(S.book?.id||'starter');
 const prefsKey=()=>'prefs:'+(S.book?.id||'starter');
-function saveBookPrefs(){if(S.book)LS.set(prefsKey(),{wpm:S.wpm,mode:S.mode,gloss:S.gloss,tts:S.tts})}
-function save(){if(S.book){LS.set(bookKey(),S.i);saveBookPrefs()}countRead()}
+function saveBookPrefs(){if(S.book&&!S.book.temporary)LS.set(prefsKey(),{wpm:S.wpm,mode:S.mode,gloss:S.gloss,tts:S.tts})}
+function save(){if(S.book&&!S.book.temporary){LS.set(bookKey(),S.i);saveBookPrefs()}countRead()}
 // Reading habit: LS 'days' = {YYYY-MM-DD: words read}, a day counts toward the streak once it reaches the goal
 const dayKey=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const goal=()=>LS.get('goal',1000);
@@ -1241,27 +1242,30 @@ function sessionEnd(){
 async function loadBook(book,startAt){
   if(!book?.words?.length)throw new Error(T('no_text_file'));
   pause();
+  const samePage=book.temporary&&book===S.book;
+  if(S.book?.temporary&&!samePage)$('#sr-save')?.remove();
   S.book=book;
   page.lang=book.lang||'und';page.dir=book.lang?(Reading.rtl(book.lang)?'rtl':'ltr'):'auto';
   page.classList.toggle('cjk',/^(zh|ja|th|lo|km|my)$/.test(book.lang));
   $('#rsvp').dir=page.dir;
-  if(book.old2new&&!LS.get('clean:'+book.id,false)){   // positions saved before cleanup index the raw words: move them once
+  if(!book.temporary&&book.old2new&&!LS.get('clean:'+book.id,false)){   // positions saved before cleanup index the raw words: move them once
     const pos=LS.get(bookKey(),null),n=book.words.length,m=TextClean.remap.bind(null,book.old2new,n);
     if(pos!==null)LS.set(bookKey(),m(pos));
     LS.set(marksKey(),LS.get(marksKey(),[]).map(m));LS.set('clean:'+book.id,true);
   }
-  const position=startAt??LS.get(bookKey(),book.old2new?TextClean.start(book.chapters,book.words.length):0);
+  const position=startAt??(book.temporary?0:LS.get(bookKey(),book.old2new?TextClean.start(book.chapters,book.words.length):0));
   S.i=Math.max(0,Math.min(Number.isFinite(position)?Math.trunc(position):0,book.words.length-1));
   computeGenders();useDictFor(book);
-  const pr=LS.get(prefsKey(),null);                 // each book keeps its own pace and mode
+  const pr=book.temporary?null:LS.get(prefsKey(),null); // each book keeps its own pace and mode
   if(pr){S.wpm=pr.wpm??S.wpm;S.gloss=pr.gloss??S.gloss;S.tts=pr.tts??S.tts;
          $('#wpm').textContent=S.wpm;$('#t-gloss').classList.toggle('on',S.gloss);
          document.body.classList.toggle('plain',!S.gloss);$('#t-tts').classList.toggle('on',S.tts);
          $('#voice-box').classList.toggle('hidden',!S.tts);}
   syncSwitches();
-  syncSwitches();
-  loadMarks();
-  renderPage(S.i); setMode((LS.get(prefsKey(),{}) || {}).mode||'pacer'); buildChapters(); buildMarks(); buildLibrary(); LS.set('lastBook',book.id);
+  if(!book.temporary)loadMarks();
+  else if(!samePage)S.bookmarks=[];
+  renderPage(S.i); setMode(samePage?S.mode:pr?.mode||'pacer'); buildChapters(); buildMarks(); buildLibrary();
+  if(!book.temporary)LS.set('lastBook',book.id);
   requestAnimationFrame(()=>{const c=S.cells[S.i-S.pageA];if(c)c.scrollIntoView({block:'center'})});
 }
 function buildChapters(){
@@ -1274,14 +1278,19 @@ function buildChapters(){
     box.appendChild(b);
   });
 }
-function textToBook(text,title,id,language=''){
+function textToBook(text,title,id,language='',headings=[]){
   const lang=Reading.langCode(language)||TextClean.detectLang(text.split(/\s+/).slice(0,1000))||'';
   const words=[],para=[];
   for(const p of text.split(/\n\s*\n|\r\n\s*\r\n/)){
     const ws=Reading.tokenize(p,lang);
     if(ws.length){para.push(words.length);for(const w of ws)words.push(w)}
   }
-  return {id,title,lang,...TextClean.clean(words,para,[],title)};
+  // Extension headings refer to paragraphs before page numbers and broken lines are cleaned.
+  const chapters=headings.filter(([,p])=>Number.isInteger(p)&&p>=0&&p<para.length)
+    .map(([name,p])=>[name,para[p]]);
+  const clean=TextClean.clean(words,para,chapters,title);
+  clean.chapters=clean.chapters.filter(([,at])=>at<clean.words.length);
+  return {id,title,lang,...clean};
 }
 // --- epub via the browser's own zip inflater (no library) ---
 async function epubToBook(file){return Epub.toBook(file,{Reading,TextClean})}
@@ -1432,7 +1441,8 @@ $('#folder').onchange=e=>{const fs=[...e.target.files].filter(isBookFile);e.targ
 $('#book-lang').onchange=async e=>{   // detection guessed wrong, or found nothing: the reader knows better
   const code=Reading.langCode(e.target.value);
   if(e.target.value.trim()&&!code){e.target.value=S.book.lang;return toast(T('language_code'))}
-  S.book.lang=code;delete S.book.genders;if(S.book.id!=='starter')await saveBook(S.book).catch(()=>toast(T('storage_notice')));
+  S.book.lang=code;delete S.book.genders;
+  if(!S.book.temporary&&S.book.id!=='starter')await saveBook(S.book).catch(()=>toast(T('storage_notice')));
   await loadBook(S.book,S.i);
 };
 $('#b-scan').onclick=()=>window.AndroidShell?AndroidShell.scanFolder():window.webkit?.messageHandlers?.scanFolder?webkit.messageHandlers.scanFolder.postMessage(''):$('#folder').click();
