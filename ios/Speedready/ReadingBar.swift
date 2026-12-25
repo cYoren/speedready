@@ -101,10 +101,14 @@ final class ReadingBarHost: NSObject, WKScriptMessageHandler {
         host.view.isHidden = true   // out of the way of touches until the page asks for it
         host.view.translatesAutoresizingMaskIntoConstraints = false
         web.addSubview(host.view)
+        // No wider than the bar itself, or on an iPad its clear sides would take the page's taps and scrolls.
+        let fill = host.view.widthAnchor.constraint(equalTo: web.safeAreaLayoutGuide.widthAnchor)
+        fill.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            host.view.leadingAnchor.constraint(equalTo: web.safeAreaLayoutGuide.leadingAnchor),
-            host.view.trailingAnchor.constraint(equalTo: web.safeAreaLayoutGuide.trailingAnchor),
+            host.view.centerXAnchor.constraint(equalTo: web.safeAreaLayoutGuide.centerXAnchor),
+            host.view.widthAnchor.constraint(lessThanOrEqualToConstant: 592),   // 560 and 16 of padding each side
             host.view.bottomAnchor.constraint(equalTo: web.safeAreaLayoutGuide.bottomAnchor),
+            fill,
         ])
         host.didMove(toParent: parent)
     }
