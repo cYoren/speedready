@@ -1,6 +1,8 @@
+<!-- Status: current. Last verified: 2026-12-25 (classification against repo at 6d7bf03, live stores and consoles not rechecked). Owner: this file owns upstream data licences and attribution; LICENSE owns the application licence. -->
+
 ## Dictionary data licences
 
-The reader application code is licensed under the MIT License in `LICENSE`. Dictionary data is separate from the application code and retains the terms of its upstream sources:
+The reader application code is licensed under the AGPL-3.0 licence in `LICENSE`, which is the only owner of that grant; this file owns dictionary and catalog data terms only. Dictionary data is separate from the application code and retains the terms of its upstream sources:
 
 - Wiktionary content and derived dictionary entries: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0). Source: [Wiktionary:Copyrights](https://en.wiktionary.org/wiki/Wiktionary:Copyrights). The pack builder uses Wiktionary extracts served by [kaikki.org](https://kaikki.org/).
 - Frequency lists: [hermitdave/FrequencyWords](https://github.com/hermitdave/FrequencyWords), MIT License. Copyright 2016 Hermit Dave. Its `LICENSE` is included in the upstream repository.
