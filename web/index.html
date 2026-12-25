@@ -83,6 +83,10 @@ footer{
   border-top:1px solid var(--line);display:flex;align-items:center;gap:6px;
   padding:8px 10px calc(8px + env(safe-area-inset-bottom));
 }
+/* iOS 26: the app draws this bar in Liquid Glass (ios/Speedready/ReadingBar.swift). The buttons stay in
+   the page, unseen, because the native ones press them. */
+.native-bar footer{display:none}
+.native-bar #rsvp{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 @media (max-width:380px){
   #speed button{width:38px}
   #wpm{min-width:44px;font-size:12px}
@@ -1165,6 +1169,27 @@ function buildMarks(){
       requestAnimationFrame(()=>S.cells[S.i-S.pageA]?.scrollIntoView({block:'center'}))};
     box.appendChild(b);
   });
+}
+
+//////////////////// native reading bar (iOS 26) ////////////////////
+// The app offers a glass bar: hide ours, and tell it what to show whenever that changes.
+const nativeBar=window.webkit?.messageHandlers?.readingBar;
+if(nativeBar){
+  document.documentElement.classList.add('native-bar');
+  let sent='';
+  const tell=()=>{
+    const label=id=>$(id).getAttribute('aria-label')||'';
+    const state={visible:$('#splash').classList.contains('hidden')&&!document.querySelector('.sheet.on'),
+      light:document.documentElement.dataset.theme==='light',play:$('#play').textContent.replace(/^(?:▶|❚❚)\s*/,''),
+      wpm:$('#wpm').textContent,back:label('#b-back'),slower:label('#slower'),faster:label('#faster')};
+    const next=JSON.stringify(state);if(next!==sent){sent=next;nativeBar.postMessage(state)}
+  };
+  const watch=new MutationObserver(tell);
+  watch.observe($('footer'),{subtree:true,childList:true,characterData:true,attributes:true});
+  watch.observe($('#splash'),{attributes:true});
+  watch.observe(document.documentElement,{attributes:true});
+  document.querySelectorAll('.sheet').forEach(s=>watch.observe(s,{attributes:true}));
+  tell();
 }
 
 //////////////////// sheets ////////////////////
