@@ -34,8 +34,20 @@ jobs:
               xcrun simctl ui "$id" appearance $look
               xcrun simctl terminate "$id" io.github.cyoren.speedready 2>/dev/null || true
               xcrun simctl launch "$id" io.github.cyoren.speedready
-              sleep 20
-              xcrun simctl io "$id" screenshot "shots/$name-$look.png"
+              # An unpainted page compresses to almost nothing. A first launch is slow here, so give it time, but
+              # a bar over a page that never paints has to fail.
+              painted=
+              for wait in 20 40 60 80 100 120; do
+                sleep 20
+                xcrun simctl io "$id" screenshot "shots/$name-$look.png"
+                size=$(stat -f%z "shots/$name-$look.png"); echo "$kind $look after ${wait}s: $size bytes"
+                if [ "$size" -gt 400000 ]; then painted=1; break; fi
+                cp "shots/$name-$look.png" "shots/$name-$look-blank-${wait}s.png"
+              done
+              if [ -z "$painted" ]; then
+                xcrun simctl spawn "$id" log show --last 4m --style compact --predicate 'process CONTAINS "Speedready" OR process CONTAINS "WebContent"' | grep -iE "error|fault|terminat|crash|jetsam" | tail -60 || true
+                echo "The page never painted on $kind ($look)"; exit 1
+              fi
             done
             xcrun simctl spawn "$id" launchctl list | grep -q speedready || { echo "Speedready is not running on $kind"; exit 1; }
             xcrun simctl shutdown "$id"
