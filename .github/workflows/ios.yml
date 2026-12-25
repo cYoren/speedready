@@ -17,6 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: xcodebuild -version && xcrun simctl list runtimes
+      - run: brew install librsvg
       - run: python3 tools/build_chrome.py   # the Safari extension target copies dist/safari
       - name: Build
         run: xcodebuild -project ios/Speedready.xcodeproj -scheme Speedready -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
