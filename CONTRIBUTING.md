@@ -1,3 +1,5 @@
+<!-- Status: current. Last verified: 2026-12-25 (classification against repo at 6d7bf03, live stores and consoles not rechecked). Owner: this file owns contribution licensing and sign-off; LICENSE owns the licence grant. -->
+
 # Contributing to Speedready
 
 
