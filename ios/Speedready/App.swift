@@ -122,7 +122,12 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, WKUIDe
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
 
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }   // iOS reclaims memory from background web views
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {   // iOS reclaims memory from background web views
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) { (readingBar as? ReadingBarHost)?.reset() }
+        #endif
+        webView.reload()
+    }
 
     // MARK: downloads: the Anki export lands in a temp file and goes out through the share sheet
 

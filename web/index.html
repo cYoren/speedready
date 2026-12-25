@@ -1180,7 +1180,7 @@ if(nativeBar){
   const tell=()=>{
     const label=id=>$(id).getAttribute('aria-label')||'';
     const state={visible:$('#splash').classList.contains('hidden')&&!document.querySelector('.sheet.on'),
-      light:document.documentElement.dataset.theme==='light',play:$('#play').textContent.replace(/^▶\s*/,''),
+      light:document.documentElement.dataset.theme==='light',play:$('#play').textContent.replace(/^(?:▶|❚❚)\s*/,''),
       wpm:$('#wpm').textContent,back:label('#b-back'),slower:label('#slower'),faster:label('#faster')};
     const next=JSON.stringify(state);if(next!==sent){sent=next;nativeBar.postMessage(state)}
   };

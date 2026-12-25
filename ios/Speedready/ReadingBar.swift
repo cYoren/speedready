@@ -57,10 +57,11 @@ struct ReadingBar: View {
                 .buttonStyle(.plain)
                 .glassEffect(.regular.tint(accent).interactive(), in: .capsule)
                 HStack(spacing: 0) {
-                    button("slower", icon: "minus", label: model.state.slower)
+                    button("slower", icon: "minus", label: model.state.slower).accessibilityValue(model.state.wpm)
                     Text(model.state.wpm).font(.footnote).monospacedDigit().lineLimit(1).fixedSize()
                         .frame(minWidth: 36)
-                    button("faster", icon: "plus", label: model.state.faster)
+                        .accessibilityHidden(true)   // the buttons on each side read it out as their value
+                    button("faster", icon: "plus", label: model.state.faster).accessibilityValue(model.state.wpm)
                 }
                 .glassEffect(.regular.interactive(), in: .capsule)
             }
@@ -106,6 +107,12 @@ final class ReadingBarHost: NSObject, WKScriptMessageHandler {
             host.view.bottomAnchor.constraint(equalTo: web.safeAreaLayoutGuide.bottomAnchor),
         ])
         host.didMove(toParent: parent)
+    }
+
+    /// The page is gone; hide until its replacement reports in.
+    func reset() {
+        model.state = ReadingBarState()
+        host.view.isHidden = true
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
