@@ -1,6 +1,6 @@
 """The web reader's gender.js / textclean.js must give exactly what gender.py / Book.clean give,
 and its shipped dictionary lookup exactly what the exported gloss map answers."""
-import json,shutil,subprocess,sys,tempfile,unittest
+import gzip,json,shutil,subprocess,sys,tempfile,unittest
 from pathlib import Path
 
 import gender
@@ -21,14 +21,14 @@ fs.writeFileSync(process.argv[3],JSON.stringify(out));
 """
 
 LOOKUP="""
-const fs=require('fs');
+const fs=require('fs'),zlib=require('zlib');
 const html=fs.readFileSync(process.argv[2]+'/web/index.html','utf8');
 const NL=String.fromCharCode(10);
 const at=html.indexOf('const strip=');
 const strip=html.slice(at,html.indexOf(NL,at));
 const a=html.indexOf('function glossOf(word){'),b=html.indexOf(NL+'}',a);
 const fn=html.slice(a,b+2);
-const dict=JSON.parse(fs.readFileSync(process.argv[2]+'/web/dict-de-pt.json','utf8'));
+const dict=JSON.parse(zlib.gunzipSync(fs.readFileSync(process.argv[2]+'/web/dict-de-pt.json.gz')));
 const words=JSON.parse(fs.readFileSync(process.argv[3],'utf8'));
 const S={dict,book:null,native:'pt'};
 const lookup=eval(strip+NL+fn+NL+';glossOf');
@@ -67,7 +67,7 @@ def compare(t,books):
 @unittest.skipUnless(NODE,'node not installed')
 class WebParity(unittest.TestCase):
     def test_shipped_dictionary_lookup_matches_the_exported_map(self):
-        dictionary=json.loads((ROOT/'web/dict-de-pt.json').read_text())
+        dictionary=json.loads(gzip.decompress((ROOT/'web/dict-de-pt.json.gz').read_bytes()))
         words=list(dict.fromkeys(json.loads((ROOT/'web/starter-de.json').read_text())['words']))[:3000]
         self.assertEqual([list(web_lookup(dictionary,w)) for w in words],js_lookup(words))
     def test_same_output_on_the_starter_book_and_page_junk(self):

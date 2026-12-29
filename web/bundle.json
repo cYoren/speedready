@@ -1,5 +1,5 @@
 {
-  "dict": "dict-de-pt.json",
+  "dict": "dict-de-pt.json.gz",
   "starter": "starter-de.json",
   "packs": "https://cyoren.github.io/speedready-packs/",
   "languages": {

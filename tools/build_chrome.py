@@ -59,12 +59,14 @@ for name in REMOTE:
 for name in REMOTE:
     assert not list((OUT / 'app').glob(name + '*' if name.endswith('-') else name)), name
 
-# Firefox's add-on checker refuses JSON files this big; the reader unpacks gzip itself (fetchJSON)
+# Firefox's add-on checker refuses JSON files this big; the dictionary already ships gzipped in
+# web/, and an older plain export is compressed here so the extension package stays small either way.
 bundle = json.loads((OUT / 'app' / 'bundle.json').read_text())
-dict_file = OUT / 'app' / bundle['dict']
-with open(dict_file, 'rb') as src, gzip.open(str(dict_file) + '.gz', 'wb', compresslevel=9) as dst: shutil.copyfileobj(src, dst)
-dict_file.unlink(); bundle['dict'] += '.gz'
-(OUT / 'app' / 'bundle.json').write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + '\n')
+if not bundle['dict'].endswith('.gz'):
+    dict_file = OUT / 'app' / bundle['dict']
+    with open(dict_file, 'rb') as src, gzip.open(str(dict_file) + '.gz', 'wb', compresslevel=9, mtime=0) as dst: shutil.copyfileobj(src, dst)
+    dict_file.unlink(); bundle['dict'] += '.gz'
+    (OUT / 'app' / 'bundle.json').write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + '\n')
 
 (OUT / 'icons').mkdir()
 for size in (16, 32, 48, 128):

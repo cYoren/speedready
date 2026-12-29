@@ -24,6 +24,16 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
     }
+
+    // Never keep the screen awake once the app leaves the foreground: the page's wake lock
+    // request belongs to the reader, not to a background or inactive app. Reapplying the last
+    // request on sceneDidBecomeActive restores it after Control Center, the notification shade
+    // or a share sheet interrupted the app, even if the page never sends keepAwake again.
+    func sceneWillResignActive(_ scene: UIScene) { UIApplication.shared.isIdleTimerDisabled = false }
+    func sceneDidEnterBackground(_ scene: UIScene) { UIApplication.shared.isIdleTimerDisabled = false }
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        (window?.rootViewController as? ReaderViewController)?.reapplyKeepAwake()
+    }
 }
 
 final class ReaderViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler, UIDocumentPickerDelegate {
@@ -32,13 +42,16 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, WKUIDe
     private var themeObservation: NSKeyValueObservation?
     private var lightPage = false
     private var downloadURL: URL?
+    /// Last keepAwake request from the page; applied only while the scene is foreground active.
+    private var wakeRequested = false
 
     override func loadView() {
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(BundleSchemeHandler(), forURLScheme: "speedready")
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
-        config.userContentController.add(self, name: "scanFolder")   // "Find books" in the library
+        config.userContentController.add(WeakScriptMessageHandler(target: self), name: "scanFolder")   // "Find books" in the library
+        config.userContentController.add(WeakScriptMessageHandler(target: self), name: "keepAwake")     // keep the screen awake while reading
         web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
         web.backgroundColor = UIColor(red: 0x10 / 255, green: 0x10 / 255, blue: 0x12 / 255, alpha: 1)
@@ -67,9 +80,34 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, WKUIDe
 
     override var preferredStatusBarStyle: UIStatusBarStyle { lightPage ? .darkContent : .lightContent }
 
+    // MARK: wake lock: the page requests the screen stay awake while reading; the scene lifecycle re-applies it
+
+    func setWakeRequested(_ on: Bool) {
+        wakeRequested = on
+        applyWakeLock()
+    }
+
+    func reapplyKeepAwake() {
+        if Thread.isMainThread { applyWakeLock() }
+        else { DispatchQueue.main.async { [weak self] in self?.applyWakeLock() } }
+    }
+
+    private func applyWakeLock() {
+        let active = viewIfLoaded?.window?.windowScene?.activationState == .foregroundActive
+        UIApplication.shared.isIdleTimerDisabled = wakeRequested && active
+    }
+
     // MARK: "Find books": the reader picks a folder, we list its books, the page lets them choose which to add
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "keepAwake" {
+            let on: Bool
+            if let value = message.body as? Bool { on = value }
+            else if let number = message.body as? NSNumber { on = number.boolValue }
+            else { on = false }
+            DispatchQueue.main.async { [weak self] in self?.setWakeRequested(on) }
+            return
+        }
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
         picker.delegate = self
         present(picker, animated: true)
@@ -148,6 +186,22 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, WKUIDe
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) })
         alert.addAction(UIAlertAction(title: "OK", style: .destructive) { _ in completionHandler(true) })
         present(alert, animated: true)
+    }
+
+    deinit {
+        let controller = web?.configuration.userContentController
+        controller?.removeScriptMessageHandler(forName: "scanFolder")
+        controller?.removeScriptMessageHandler(forName: "keepAwake")
+    }
+}
+
+/// Forwards script messages without retaining the view controller, so the web view's user
+/// content controller does not keep its delegate alive forever.
+final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+    init(target: WKScriptMessageHandler) { self.target = target }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(controller, didReceive: message)
     }
 }
 

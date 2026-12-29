@@ -36,6 +36,7 @@ Builds:
     # and fdroid rewritemeta strips comments, so the live copy in fdroiddata carries none.
     scanignore:
       - web/catalog.json.gz
+      - web/dict-de-pt.json.gz
       - web/genders-de.json.gz
       - web/genders-es.json.gz
       - web/genders-fr.json.gz

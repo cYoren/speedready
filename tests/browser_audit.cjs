@@ -122,7 +122,7 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'dist/audit'),base=pr
   const violations=a11y.flatMap(r=>r.violations.map(v=>({theme:r.theme,surface:r.surface,...v})));console.log(JSON.stringify({checks,violations},null,2));
   assert.equal(violations.length,0,'Accessibility violations: '+violations.map(v=>v.id).join(', '));
   // A failed optional dictionary must not block reading.
-  const fallback=await browser.newContext();await fallback.route('**/dict-de-pt.json',r=>r.fulfill({status:503,body:'unavailable'}));
+  const fallback=await browser.newContext();await fallback.route('**/dict-de-pt.json*',r=>r.fulfill({status:503,body:'unavailable'}));
   await fallback.route('https://cyoren.github.io/**',r=>r.abort());const f=await fallback.newPage();await f.goto(base);await f.locator('#splash').waitFor({state:'hidden'});assert(await f.evaluate(()=>S.book.words.length>0));console.log('Dictionary failure leaves reader available');await fallback.close();
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
