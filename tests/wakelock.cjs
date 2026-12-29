@@ -6,7 +6,7 @@ function fakeDoc(hidden=false){
     hidden,visibilityState:hidden?'hidden':'visible',
     addEventListener(type,fn){(listeners.get(type)||listeners.set(type,[]).get(type)).push(fn)},
     removeEventListener(type,fn){const a=listeners.get(type)||[];const i=a.indexOf(fn);if(i>=0)a.splice(i,1)},
-    fire(type){for(const fn of[...(listeners.get(type)||[])])fn()}
+    fire(type,...args){for(const fn of[...(listeners.get(type)||[])])fn(...args)}
   };
 }
 function fakeWin(extra={}){
@@ -14,7 +14,7 @@ function fakeWin(extra={}){
   const win={...extra,
     addEventListener(type,fn){(listeners.get(type)||listeners.set(type,[]).get(type)).push(fn)},
     removeEventListener(type,fn){const a=listeners.get(type)||[];const i=a.indexOf(fn);if(i>=0)a.splice(i,1)},
-    fire(type){for(const fn of[...(listeners.get(type)||[])])fn()}};
+    fire(type,...args){for(const fn of[...(listeners.get(type)||[])])fn(...args)}};
   return win;
 }
 function clock(){
@@ -87,7 +87,64 @@ const flush=()=>new Promise(r=>setImmediate(r));
     w.pause();await flush();
     assert.equal(released,2);
   }
-  // 6. No wake lock API and no bridge: methods stay harmless.
+  // 6. A rejected wakeLock.request leaves isHeld honest and retries on the next activity.
+  {
+    let requested=0;
+    const nav={wakeLock:{request:async type=>{
+      assert.equal(type,'screen');requested++;
+      if(requested===1)throw new Error('not allowed');
+      return {release:async()=>{},addEventListener:()=>{}};
+    }}};
+    const doc=fakeDoc(),clk=clock(),win=fakeWin({navigator:nav});
+    const w=WakeLock.create({window:win,document:doc,navigator:nav,now:clk.now,setTimeout:clk.setTimeout,clearTimeout:clk.clearTimeout,idleMs:60000,native:null});
+    w.bind();w.play();
+    await flush();
+    assert.equal(requested,1);assert.equal(w.isHeld(),false,'rejected request is not reported as held');
+    w.activity();
+    await flush();
+    assert.equal(requested,2,'activity retries after rejection');assert.equal(w.isHeld(),true);
+  }
+  // 7. A request that resolves after the lock is no longer wanted releases it without unhandled rejections.
+  {
+    let requested=0,released=0;
+    const nav={wakeLock:{request:async()=>{
+      requested++;
+      return {release:()=>{released++;return Promise.reject(new Error('release failed'))},addEventListener:()=>{}};
+    }}};
+    const doc=fakeDoc(),clk=clock(),win=fakeWin({navigator:nav});
+    const w=WakeLock.create({window:win,document:doc,navigator:nav,now:clk.now,setTimeout:clk.setTimeout,clearTimeout:clk.clearTimeout,idleMs:60000,native:null});
+    w.bind();w.play();w.pause();
+    await flush();
+    assert.equal(requested,1);assert.equal(released,1);assert.equal(w.isHeld(),false);
+  }
+  // 8. Releasing a held sentinel that rejects does not leak an unhandled rejection.
+  {
+    let requested=0,released=0;
+    const nav={wakeLock:{request:async()=>{
+      requested++;
+      return {release:()=>{released++;return Promise.reject(new Error('release failed'))},addEventListener:()=>{}};
+    }}};
+    const doc=fakeDoc(),clk=clock(),win=fakeWin({navigator:nav});
+    const w=WakeLock.create({window:win,document:doc,navigator:nav,now:clk.now,setTimeout:clk.setTimeout,clearTimeout:clk.clearTimeout,idleMs:60000,native:null});
+    w.bind();w.play();
+    await flush();
+    assert.equal(requested,1);assert.equal(w.isHeld(),true);
+    doc.hidden=true;doc.visibilityState='hidden';doc.fire('visibilitychange');
+    await flush();
+    assert.equal(released,1);assert.equal(w.isHeld(),false);
+  }
+  // 9. bfcache pagehide releases; pageshow persisted restores the was-reading state.
+  {
+    const logs=[],win=fakeWin({AndroidShell:{keepAwake:on=>logs.push(on)}}),doc=fakeDoc(),clk=clock();
+    const w=WakeLock.create({window:win,document:doc,now:clk.now,setTimeout:clk.setTimeout,clearTimeout:clk.clearTimeout,idleMs:60000});
+    w.bind();w.read(true);assert.equal(w.isHeld(),true);
+    win.fire('pagehide');assert.equal(w.isHeld(),false,'pagehide releases');
+    win.fire('pageshow',{persisted:false});assert.equal(w.isHeld(),false,'non-bfcache pageshow does not reacquire');
+    win.fire('pageshow',{persisted:true});assert.equal(w.isHeld(),true,'bfcache restore reacquires static reading');
+    assert.deepEqual(logs,[true,false,true]);
+    w.stop();assert.equal(w.isHeld(),false);
+  }
+  // 10. No wake lock API and no bridge: methods stay harmless.
   {
     const w=WakeLock.create({window:{},document:fakeDoc(),native:null});
     assert.equal(w.kind,'web');w.play();w.pause();w.read(true);w.activity();w.stop();assert.equal(w.isHeld(),false);

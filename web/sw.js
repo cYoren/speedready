@@ -8,7 +8,13 @@ async function precache(){
   await c.addAll(ASSETS);
   try{
     const b=await fetch('bundle.json').then(r=>r.json());
-    await c.addAll([b.dict,b.starter].filter(Boolean));
+    for(const url of [b.dict,b.starter].filter(Boolean)){
+      try{await c.add(url)}
+      catch(e){
+        // Android's packager unpacks .json.gz assets into .json: cache that name instead, and keep going
+        if(url.endsWith('.gz'))await c.add(url.slice(0,-3)).catch(()=>{});
+      }
+    }
   }catch(e){/* offline on first load: the fetch handler caches them on first use instead */}
 }
 self.addEventListener('install',e=>{

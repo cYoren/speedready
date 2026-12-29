@@ -1174,6 +1174,7 @@ let sheetReturnFocus=null;
 const sheetBackground=()=>document.querySelectorAll('header,main,footer,#rsvp');
 function openSheet(sel){
   pause();
+  if(sel==='#s-library')Awake.read(false);   // browsing the library is not reading: release the screen
   if(!document.querySelector('.sheet.on'))sheetReturnFocus=document.activeElement;
   document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('on'));
   const sheet=$(sel);sheet.classList.add('on');
@@ -1185,6 +1186,7 @@ function closeSheets(){
   document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('on'));
   sheetBackground().forEach(e=>e.inert=false);
   if(wasOpen)(sheetReturnFocus?.isConnected?sheetReturnFocus:$('#b-library')).focus({preventScroll:true});
+  if(wasOpen&&S.book){Awake.read(true);Awake.activity()}   // back to the open book: reading can hold the screen again
 }
 document.querySelectorAll('.sheet').forEach((sheet,i)=>{
   sheet.setAttribute('role','dialog');sheet.setAttribute('aria-modal','true');
@@ -1232,7 +1234,7 @@ function countRead(){
   $('#n-streak').textContent=fmt(streak());
 }
 function saveSoon(){clearTimeout(saveTimer);saveTimer=setTimeout(save,700)}
-addEventListener('pagehide',()=>{save();sessionEnd();Awake.stop()}); addEventListener('blur',save);   // closing the tab still closes the session
+addEventListener('pagehide',()=>{save();sessionEnd()}); addEventListener('blur',save);   // closing the tab still closes the session (the wake lock releases on pagehide itself)
 document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();save()}});
 
 //////////////////// usage analytics ////////////////////
@@ -1279,6 +1281,7 @@ async function loadBook(book,startAt){
   renderPage(S.i); setMode(samePage?S.mode:pr?.mode||'pacer'); buildChapters(); buildMarks(); buildLibrary();
   if(!book.temporary)LS.set('lastBook',book.id);
   Awake.read(true);Awake.activity();   // a book is open: keep awake while reading, until idle timeout
+  if(document.querySelector('#s-library.on'))Awake.read(false);   // removing a book while the library sheet is open stays a library view
   requestAnimationFrame(()=>{const c=S.cells[S.i-S.pageA];if(c)c.scrollIntoView({block:'center'})});
 }
 function buildChapters(){
@@ -1329,7 +1332,8 @@ async function pdfToBook(file){
 }
 async function fetchJSON(url,onProgress){
   let res=await fetch(url);
-  if(!res.ok&&url.endsWith('.gz'))res=await fetch(url.slice(0,-3));   // Android's packager unpacks .json.gz assets into .json
+  // Android's packager unpacks .json.gz assets into .json; a missing file is 404 on both shells (0 for local schemes)
+  if(!res.ok&&url.endsWith('.gz')&&(res.status===404||res.status===0))res=await fetch(url.slice(0,-3));
   if(!res.ok)throw new Error(url+' '+res.status);
   const total=+res.headers.get('content-length')||0;
   if(!res.body||!total)return unpack(await res.arrayBuffer());

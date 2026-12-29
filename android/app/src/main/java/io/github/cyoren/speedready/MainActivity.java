@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.util.Log;
+import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
 import android.webkit.CookieManager;
@@ -63,8 +64,10 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> filePicker;
     /** A book handed over by another app ("Open with"), served once at ORIGIN + "shared-file". */
     private volatile Uri shared;
-    /** Latest keepAwake() request from the page; the flag is cleared in onPause and restored in onResume. */
+    /** Latest keepAwake() request from the page; applied only while the activity is resumed. */
     private volatile boolean wakeWanted;
+    /** True between onResume() and onPause(); used on the UI thread to guard the screen-on flag. */
+    private boolean resumed;
     private static final int PICK_FILE = 1, PICK_FOLDER = 2;
     /** Documents the last folder scan found: the only ones device-file will serve. */
     private final Set<String> found = java.util.Collections.synchronizedSet(new HashSet<>());
@@ -261,12 +264,16 @@ public class MainActivity extends Activity {
     /** Keep the screen awake while the page is actively reading (playback or static reading). */
     @JavascriptInterface
     public void keepAwake(final boolean on) {
-        runOnUiThread(() -> { wakeWanted = on; applyKeepAwake(on); });
+        wakeWanted = on;
+        runOnUiThread(this::applyKeepAwake);
     }
 
-    private void applyKeepAwake(boolean on) {
-        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    private void applyKeepAwake() {
+        if (isFinishing() || isDestroyed()) return;
+        Window w = getWindow();
+        if (w == null) return;
+        if (resumed && wakeWanted) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     /** The page's light/dark setting: colors the bars' background and their icons to match. */
@@ -341,19 +348,22 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        applyKeepAwake(false);   // never leak FLAG_KEEP_SCREEN_ON into the background
+        resumed = false;
+        applyKeepAwake();   // never leak FLAG_KEEP_SCREEN_ON into the background
         super.onPause(); web.onPause();
     }
 
     @Override
     protected void onResume() {
         super.onResume(); web.onResume();
-        if (wakeWanted) applyKeepAwake(true);   // the page re-checks visibility and sends keepAwake too
+        resumed = true;
+        applyKeepAwake();   // the page re-checks visibility and sends keepAwake too
     }
 
     @Override
     protected void onDestroy() {
-        applyKeepAwake(false);
+        resumed = false;
+        applyKeepAwake();
         if (speech != null) { speech.shutdown(); speech = null; }
         if (web != null) { web.destroy(); web = null; }
         super.onDestroy();

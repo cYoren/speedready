@@ -33,11 +33,12 @@
     let playing=false,reading=false;
     let visible=doc?(doc.visibilityState?doc.visibilityState!=='hidden':!doc.hidden):true;
     let lastActivity=now(),idleExpired=true;
-    let timer=null,stopped=false,held=false,sentinel=null,requesting=false;
+    let timer=null,stopped=false,suspended=false,held=false,sentinel=null,requesting=false;
+    let resumeState=null;
     let bound=false,off=[];
 
     function shouldHold(){
-      if(stopped||!visible)return false;
+      if(stopped||suspended||!visible)return false;
       if(playing)return true;
       return reading&&!idleExpired;
     }
@@ -60,7 +61,14 @@
       requesting=true;
       Promise.resolve().then(()=>requestWake()).then(s=>{
         requesting=false;
-        if(!shouldHold()){try{s&&s.release&&s.release()}catch{};return}
+        if(!shouldHold()){
+          held=false;
+          try{
+            const p=s&&typeof s.release==='function'&&s.release();
+            p&&typeof p.catch==='function'&&p.catch(()=>{});
+          }catch{}
+          return;
+        }
         sentinel=s;
         if(s&&typeof s.addEventListener==='function'){
           s.addEventListener('release',()=>{       // the system released it: retry only if still wanted
@@ -69,7 +77,10 @@
             if(shouldHold()){held=false;apply()}
           });
         }
-      }).catch(()=>{requesting=false});
+      }).catch(()=>{
+        requesting=false;
+        if(!sentinel)held=false;   // a rejected request is not held; the next activity or play retries
+      });
     }
     function apply(){
       const want=shouldHold();
@@ -120,7 +131,26 @@
     }
     function stop(){
       stopped=true;playing=false;reading=false;idleExpired=true;
+      suspended=false;resumeState=null;
       clearTimer();
+      apply();
+    }
+    function onPageHide(){
+      resumeState={stopped,playing,reading,idleExpired};
+      suspended=true;
+      clearTimer();
+      apply();
+    }
+    function onPageShow(e){
+      if(!e||!e.persisted)return;
+      suspended=false;
+      if(resumeState){
+        const s=resumeState;resumeState=null;
+        stopped=s.stopped;playing=s.playing;reading=s.reading;idleExpired=s.idleExpired;
+        if((playing||reading)&&!idleExpired)lastActivity=now();
+      }
+      visible=doc?(doc.visibilityState?doc.visibilityState!=='hidden':!doc.hidden):true;
+      armTimer();
       apply();
     }
     function bind(){
@@ -128,7 +158,6 @@
       bound=true;
       const onVisibility=()=>setVisible(!(doc.hidden||doc.visibilityState==='hidden'));
       const onActivity=()=>activity();
-      const onPageHide=()=>stop();
       const events=[
         [doc,'visibilitychange',onVisibility],
         [doc,'pointerdown',onActivity],
@@ -138,11 +167,17 @@
       ];
       events.forEach(([target,type,fn])=>{target.addEventListener(type,fn,{passive:true})});
       doc.addEventListener('scroll',onActivity,true);
-      if(win&&typeof win.addEventListener==='function')win.addEventListener('pagehide',onPageHide);
+      if(win&&typeof win.addEventListener==='function'){
+        win.addEventListener('pagehide',onPageHide);
+        win.addEventListener('pageshow',onPageShow);
+      }
       off=()=>{
         events.forEach(([target,type,fn])=>{target.removeEventListener(type,fn,{passive:true})});
         doc.removeEventListener('scroll',onActivity,true);
-        if(win&&typeof win.removeEventListener==='function')win.removeEventListener('pagehide',onPageHide);
+        if(win&&typeof win.removeEventListener==='function'){
+          win.removeEventListener('pagehide',onPageHide);
+          win.removeEventListener('pageshow',onPageShow);
+        }
         bound=false;
       };
       return off;
