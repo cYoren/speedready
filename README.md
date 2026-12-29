@@ -122,7 +122,7 @@ arrive. Devices with no speech voices installed say so instead of failing silent
 Build its data from a desktop pack:
 
 ```
-/usr/bin/python3 tools/export_web.py de pt      # -> web/dict-de-pt.json (8.2 MB, ~1.5 MB gzipped)
+/usr/bin/python3 tools/export_web.py de pt      # -> web/dict-de-pt.json.gz (~1.5 MB instead of 8.2 MB raw)
 /usr/bin/python3 tools/export_web.py --check    # web reader vs desktop reader, over the starter book
 ```
 
@@ -206,6 +206,8 @@ Open `http://127.0.0.1:8765` in a browser. Verification:
 cd ~/Projects/speedready
 /usr/bin/python3 -m unittest discover -s tests -q
 node tests/reading.cjs
+node tests/wakelock.cjs
+node tests/dict_gz.cjs
 /usr/bin/python3 tools/export_web.py --check    # web and desktop readers agree on the starter book
 ```
 

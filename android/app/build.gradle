@@ -48,7 +48,9 @@ android {
     }
 
     // The reader itself lives in ../../web and is copied in as assets, so the app and the
-    // website are literally the same code.
+    // website are literally the same code. AGP's asset merger gunzips every *.gz asset
+    // (AssetItem.shouldBeUnGzipped), so web/catalog.json.gz and friends land as catalog.json
+    // in the APK; the reader falls back to that unpacked .json name when the .gz fetch 404s.
     sourceSets.main.assets.srcDirs += ["${rootDir}/../web"]
 
     dependenciesInfo {          // F-Droid rejects the Play dependency blob

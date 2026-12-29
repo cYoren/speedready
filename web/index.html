@@ -346,6 +346,7 @@ body:has(.sheet.on) #toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))
 <script src="epub.js"></script>
 <script src="catalog.js"></script>
 <script src="posthog.js"></script>
+<script src="wakelock.js"></script>
 <script>
 //////////////////// language ////////////////////
 // The interface language. Written English, translated at runtime; the reader picks on
@@ -726,6 +727,7 @@ function applyLang(){
 //////////////////// state ////////////////////
 const LS={get:(k,d)=>{try{const v=localStorage.getItem('sr:'+k);return v===null?d:JSON.parse(v)}catch{return d}},
           set:(k,v)=>{try{localStorage.setItem('sr:'+k,JSON.stringify(v));return true}catch{return false}}};
+const Awake=WakeLock.create();Awake.bind();   // screen wake lock for playback and static reading
 const S={dict:null,bundle:null,book:null,i:0,timer:null,playing:false,cells:[],pageA:0,pageB:0,
          ui:LS.get('ui',null),mode:'pacer',
          unknown:new Set(LS.get('unknown',[])),vocab:LS.get('vocab',[]),bookmarks:[],
@@ -974,11 +976,11 @@ function step(){
 }
 function play(){
   if(S.playing||!S.book?.words.length)return;
-  S.playing=true; $('#play').textContent=T('pause');sessionStart();
+  S.playing=true; $('#play').textContent=T('pause');sessionStart(); Awake.play();
   if(S.tts){speakFrom(S.i)} else {show();S.timer=setTimeout(step,delay(S.i))}
 }
 function pause(){
-  S.playing=false; clearTimeout(S.timer); S.timer=null;
+  S.playing=false; clearTimeout(S.timer); S.timer=null; Awake.pause();
   stopSpeech();
   $('#play').textContent=T('resume'); save(); sessionEnd();
 }
@@ -1230,7 +1232,7 @@ function countRead(){
   $('#n-streak').textContent=fmt(streak());
 }
 function saveSoon(){clearTimeout(saveTimer);saveTimer=setTimeout(save,700)}
-addEventListener('pagehide',()=>{save();sessionEnd()}); addEventListener('blur',save);   // closing the tab still closes the session
+addEventListener('pagehide',()=>{save();sessionEnd();Awake.stop()}); addEventListener('blur',save);   // closing the tab still closes the session
 document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();save()}});
 
 //////////////////// usage analytics ////////////////////
@@ -1276,6 +1278,7 @@ async function loadBook(book,startAt){
   else if(!samePage)S.bookmarks=[];
   renderPage(S.i); setMode(samePage?S.mode:pr?.mode||'pacer'); buildChapters(); buildMarks(); buildLibrary();
   if(!book.temporary)LS.set('lastBook',book.id);
+  Awake.read(true);Awake.activity();   // a book is open: keep awake while reading, until idle timeout
   requestAnimationFrame(()=>{const c=S.cells[S.i-S.pageA];if(c)c.scrollIntoView({block:'center'})});
 }
 function buildChapters(){
@@ -1325,7 +1328,9 @@ async function pdfToBook(file){
   return book;
 }
 async function fetchJSON(url,onProgress){
-  const res=await fetch(url); if(!res.ok)throw new Error(url+' '+res.status);
+  let res=await fetch(url);
+  if(!res.ok&&url.endsWith('.gz'))res=await fetch(url.slice(0,-3));   // Android's packager unpacks .json.gz assets into .json
+  if(!res.ok)throw new Error(url+' '+res.status);
   const total=+res.headers.get('content-length')||0;
   if(!res.body||!total)return unpack(await res.arrayBuffer());
   const reader=res.body.getReader(); const chunks=[]; let got=0;

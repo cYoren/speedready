@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.util.Log;
+import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
@@ -62,6 +63,8 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> filePicker;
     /** A book handed over by another app ("Open with"), served once at ORIGIN + "shared-file". */
     private volatile Uri shared;
+    /** Latest keepAwake() request from the page; the flag is cleared in onPause and restored in onResume. */
+    private volatile boolean wakeWanted;
     private static final int PICK_FILE = 1, PICK_FOLDER = 2;
     /** Documents the last folder scan found: the only ones device-file will serve. */
     private final Set<String> found = java.util.Collections.synchronizedSet(new HashSet<>());
@@ -255,6 +258,17 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Keep the screen awake while the page is actively reading (playback or static reading). */
+    @JavascriptInterface
+    public void keepAwake(final boolean on) {
+        runOnUiThread(() -> { wakeWanted = on; applyKeepAwake(on); });
+    }
+
+    private void applyKeepAwake(boolean on) {
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
     /** The page's light/dark setting: colors the bars' background and their icons to match. */
     @JavascriptInterface
     public void theme(String hex) {
@@ -326,13 +340,20 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onPause() { super.onPause(); web.onPause(); }
+    protected void onPause() {
+        applyKeepAwake(false);   // never leak FLAG_KEEP_SCREEN_ON into the background
+        super.onPause(); web.onPause();
+    }
 
     @Override
-    protected void onResume() { super.onResume(); web.onResume(); }
+    protected void onResume() {
+        super.onResume(); web.onResume();
+        if (wakeWanted) applyKeepAwake(true);   // the page re-checks visibility and sends keepAwake too
+    }
 
     @Override
     protected void onDestroy() {
+        applyKeepAwake(false);
         if (speech != null) { speech.shutdown(); speech = null; }
         if (web != null) { web.destroy(); web = null; }
         super.onDestroy();

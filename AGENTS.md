@@ -42,7 +42,7 @@ decision doc > plan, audit, handoff or TODO snapshot.
   store goes live, per the rule in that file.
 - Open release actions: `TODO.md`. When an item closes, delete it there in
   the same PR; completed evidence lives in git history and tags.
-- Generated data, never hand-edit: `web/dict-*.json` and starter books from
+- Generated data, never hand-edit: `web/dict-*.json.gz` and starter books from
   `tools/export_web.py`, `web/genders-*.json.gz` from `tools/build_genders.py`
   and `tools/build_genders_more.py`, `web/catalog.json.gz` from
   `tools/build_catalog.py`, gloss packs from `tools/release_packs.py`

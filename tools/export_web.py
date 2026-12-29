@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Export a gloss pack for the web reader: gloss-<src>-<tgt>.sqlite -> web/dict-<src>-<tgt>.json
+"""Export a gloss pack for the web reader: gloss-<src>-<tgt>.sqlite -> web/dict-<src>-<tgt>.json.gz
 
 Also rewrites web/bundle.json, which is the only place the shipped language pair is named. The
 reader and the service worker both read it, so changing which pair the web app and the Android
 APK carry is this command plus a starter book, with no edit to index.html or sw.js.
 
 The desktop pack is ~33 MB of SQLite indexes and English fallbacks the app never shows.
-What the web needs is four maps, which gzip to under 2 MB:
+What the web needs is four maps, written gzipped (under 2 MB instead of 8 MB raw):
     {"g": {lemma: "gloss"}, "f": {form: lemma}, "o": {word: ["gloss", "lemma"]}, "s": {form: "gloss"}}
 "g" is chosen with the desktop reader's own scorer (speedready.pick_gloss), so both readers weigh
 exact case, part of speech and frequency the same way instead of the web taking the highest priority
@@ -15,8 +15,8 @@ carries only the surface forms whose scored answer differs from their lemma's, b
 scores a word and its lemma separately ('Forscher' is the noun "explorer", not a form of 'forschen');
 '' means the desktop shows no gloss for that word either.
 
-    export_web.py de pt                  # write web/dict-de-pt.json from the installed pack
-    export_web.py --patch web/dict-*.json   # rewrite only the curated overrides
+    export_web.py de pt                  # write web/dict-de-pt.json.gz from the installed pack
+    export_web.py --patch web/dict-*.json.gz   # rewrite only the curated overrides
     export_web.py --check                # the shipped dictionary vs the desktop reader, over its starter book
 """
 import argparse,gzip,json,sqlite3,sys
@@ -70,14 +70,24 @@ def selected(db,src,tgt):
             if (shown or '')!=(reader_gloss(surface) or ''):s[surface]=shown or ''
     return g,forms,s
 
+def read_dict(path):
+    """Read an exported dictionary, plain JSON or gzipped."""
+    raw=Path(path).read_bytes()
+    return json.loads(gzip.decompress(raw) if raw[:2]==b'\x1f\x8b' else raw)
+
+def write_dict(path,data):
+    """Write the dictionary deterministically: gzip when the name ends in .gz, plain JSON otherwise."""
+    raw=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode('utf-8')
+    path.parent.mkdir(parents=True,exist_ok=True)
+    path.write_bytes(gzip.compress(raw,9,mtime=0) if path.suffix=='.gz' else raw)
+
 def export(src,tgt,pack,out,starter=None):
     db=sqlite3.connect(pack)
     g,forms,s=selected(db,src,tgt)
     over=overrides(src,tgt,forms,g)
     freq={w:r for w,r in db.execute('SELECT word,rank FROM freq WHERE rank<=2000')}
     data={'src':src,'tgt':tgt,'g':g,'f':forms,'o':over,'s':s,'r':freq}
-    out.parent.mkdir(parents=True,exist_ok=True)
-    out.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
+    write_dict(out,data)
     print(f'{out} {out.stat().st_size/1e6:.1f} MB  ({len(g):,} glosses, {len(forms):,} forms, {len(over):,} overrides, {len(s):,} surface forms)')
     bundle=out.parent/'bundle.json'
     if starter is None:          # keep whatever starter book is already bundled
@@ -90,11 +100,10 @@ def export(src,tgt,pack,out,starter=None):
 
 def patch(path):
     """Rewrite only the overrides of an exported dictionary (.json or .json.gz), keeping its glosses as they are."""
-    path=Path(path);gz=path.suffix=='.gz'
-    d=json.loads((gzip.decompress(path.read_bytes()) if gz else path.read_bytes()).decode('utf-8'))
+    path=Path(path)
+    d=read_dict(path)
     d['o']=overrides(d['src'],d['tgt'],d['f'],d['g'])
-    raw=json.dumps(d,ensure_ascii=False,separators=(',',':')).encode('utf-8')
-    path.write_bytes(gzip.compress(raw,9,mtime=0) if gz else raw)
+    write_dict(path,d)
     return len(d['o'])
 
 def web_strip(w):
@@ -118,7 +127,7 @@ def check(dict_path=None,pack=None,starter=None,minimum=99.0):
     """Compare the shipped dictionary with the desktop reader over its starter book. Exit 2 when it cannot run."""
     bundle=json.loads((ROOT/'web'/'bundle.json').read_text())
     dict_path=Path(dict_path or ROOT/'web'/bundle['dict'])
-    d=json.loads(dict_path.read_text(encoding='utf-8'));src,tgt=d['src'],d['tgt']
+    d=read_dict(dict_path);src,tgt=d['src'],d['tgt']
     pack=Path(pack or PACKS/f'gloss-{src}-{tgt}.sqlite');starter=Path(starter or ROOT/'web'/bundle['starter'])
     if not pack.exists():print(f'{pack} is not installed: build it with tools/build_pack.py {src} {tgt} or pass --pack',file=sys.stderr);return 2
     if sqlite3.connect(pack).execute('SELECT count(*) FROM gloss WHERE prio=3').fetchone()[0]:
@@ -146,4 +155,4 @@ if __name__=='__main__':
     a.add_argument('--pack',default=None);a.add_argument('--out',default=None)
     a.add_argument('--starter',default=None,help='starter book json to bundle (default: keep the current one)');a=a.parse_args()
     export(a.src,a.tgt,a.pack or PACKS/f'gloss-{a.src}-{a.tgt}.sqlite',
-           Path(a.out or ROOT/'web'/f'dict-{a.src}-{a.tgt}.json'),a.starter)
+           Path(a.out or ROOT/'web'/f'dict-{a.src}-{a.tgt}.json.gz'),a.starter)

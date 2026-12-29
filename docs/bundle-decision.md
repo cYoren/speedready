@@ -13,7 +13,7 @@ adding the file to a copy of that APK and re-measuring, not estimated.
 | | |
 |---|---|
 | APK | 9.96 MB |
-| the one bundled dictionary (`dict-de-pt.json`) | 8.2 MB raw, 1.6 MB inside the APK |
+| the one bundled dictionary (`dict-de-pt.json.gz`, unpacked by Gradle to `dict-de-pt.json` in the APK) | 1.5 MB on disk, 1.6 MB inside the APK |
 | the book catalogue (`catalog.json`) | 8.8 MB raw, 3.2 MB inside the APK |
 | noun genders, all 10 languages (`genders-*.json`) | 25.6 MB raw, 4.4 MB inside the APK |
 | readers with the bundled pair | offline, no download, no wait |
@@ -85,7 +85,7 @@ the worst product one; A leaves the main feature behind a download for the major
 ```
 
 `web/bundle.json` names the pair and nothing else does; the website and the APK both follow it. For
-several bundled pairs the Android asset list needs the extra `dict-*.json` files as well — that is the
+several bundled pairs the Android asset list needs the extra `dict-*.json.gz` files as well; that is the
 one place this stops being a single command, and it is why the decision is a product one rather than
 a mechanical one.
 

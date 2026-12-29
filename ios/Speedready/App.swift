@@ -24,6 +24,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
     }
+
+    // Never keep the screen awake once the app leaves the foreground: the page's wake lock
+    // request belongs to the reader, not to a background or inactive app. The page still
+    // sends keepAwake again on visibilitychange when the reader comes back.
+    func sceneWillResignActive(_ scene: UIScene) { UIApplication.shared.isIdleTimerDisabled = false }
+    func sceneDidEnterBackground(_ scene: UIScene) { UIApplication.shared.isIdleTimerDisabled = false }
 }
 
 final class ReaderViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler, UIDocumentPickerDelegate {
@@ -39,6 +45,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, WKUIDe
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(self, name: "scanFolder")   // "Find books" in the library
+        config.userContentController.add(self, name: "keepAwake")     // keep the screen awake while reading
         web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
         web.backgroundColor = UIColor(red: 0x10 / 255, green: 0x10 / 255, blue: 0x12 / 255, alpha: 1)
@@ -70,6 +77,14 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, WKUIDe
     // MARK: "Find books": the reader picks a folder, we list its books, the page lets them choose which to add
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "keepAwake" {
+            let on: Bool
+            if let value = message.body as? Bool { on = value }
+            else if let number = message.body as? NSNumber { on = number.boolValue }
+            else { on = false }
+            DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = on }
+            return
+        }
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
         picker.delegate = self
         present(picker, animated: true)
