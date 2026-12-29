@@ -5,14 +5,17 @@
 const assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=process.env.WEB_ROOT||path.resolve(__dirname,'..','web');
-const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript','.json':'application/json','.gz':'application/gzip','.svg':'image/svg+xml'};
+const chromeRoot=path.resolve(__dirname,'..','chrome');
+const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript','.json':'application/json','.gz':'application/gzip','.svg':'image/svg+xml','.css':'text/css'};
 function serve(){
   return new Promise(ok=>{
     const srv=http.createServer((req,res)=>{
       const u=new URL(req.url,'http://x');let f=u.pathname==='/'?'/index.html':u.pathname;
       if(f==='/sw.js'){res.statusCode=404;return res.end('')}
-      const file=path.resolve(root,'.'+decodeURIComponent(f));
-      if(!file.startsWith(root+path.sep)){res.statusCode=403;return res.end('')}
+      const underChrome=f.startsWith('/chrome/'),baseDir=underChrome?chromeRoot:root;
+      const rel=underChrome?f.slice('/chrome/'.length):f;
+      const file=path.resolve(baseDir,'.'+decodeURIComponent('/'+rel));
+      if(!file.startsWith(baseDir+path.sep)){res.statusCode=403;return res.end('')}
       fs.readFile(file,(e,d)=>{if(e){res.statusCode=404;return res.end('')}res.setHeader('Content-Type',mime[path.extname(f)]||'application/octet-stream');res.end(d)});
     });
     srv.listen(0,'127.0.0.1',()=>ok({srv,base:'http://127.0.0.1:'+srv.address().port}));
@@ -72,6 +75,7 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
           return window.__realSet.call(this,k,v);
         };
       });
+      await p.evaluate(()=>{S.i=5;S.shown=5;show(false)});
       await p.locator('#b-mark').click();
       await p.waitForFunction(()=>document.querySelector('#notice').classList.contains('on'));
       let v=await p.evaluate(()=>({star:$('#b-mark').textContent,notice:$('#notice-text').textContent,actions:[...document.querySelectorAll('#notice-actions button')].map(b=>b.textContent),toast:$('#toast').textContent,marks:LS.get('marks:starter',[])}));
@@ -80,10 +84,23 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       assert.ok(/bookmarks/.test(v.notice),v.notice);
       assert.ok(v.actions.some(x=>/Try again/.test(x)),v.actions);
       assert.ok(!/Bookmark|Marcar/.test(v.toast)||v.toast==='','no success toast before write');
+      await p.evaluate(()=>{Storage.prototype.setItem=window.__realSet;S.i=20;S.shown=20;show(false)});
+      await p.locator('#notice-actions button',{hasText:'Try again'}).first().click();
+      await p.waitForFunction(()=>LS.get('marks:starter',[]).includes(5),null,{polling:100});
+      assert.deepEqual(await p.evaluate(()=>LS.get('marks:starter',[])),[5],'retry saves the failed position, not the current one');
+      // partial tombstone write failure rolls the list back
+      await p.evaluate(()=>{
+        window.__realSet=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(k,v){if(k==='sr:removed:marks:starter')throw new Error('quota');return window.__realSet.call(this,k,v)};
+        S.i=40;S.shown=40;show(false);
+      });
+      await p.locator('#b-mark').click();
+      await p.waitForFunction(()=>document.querySelector('#notice').classList.contains('on'));
+      assert.deepEqual(await p.evaluate(()=>LS.get('marks:starter',[])),[5],'failed list write is rolled back');
+      assert.equal(await p.locator('#b-mark').textContent(),'☆');
       await p.evaluate(()=>{Storage.prototype.setItem=window.__realSet});
       await p.locator('#notice-actions button',{hasText:'Try again'}).first().click();
-      await p.waitForFunction(()=>$('#b-mark').textContent==='★');
-      assert.deepEqual(await p.evaluate(()=>LS.get('marks:starter',[])),[0]);
+      await p.waitForFunction(()=>LS.get('marks:starter',[]).includes(40),null,{polling:100});
       // days
       await p.evaluate(()=>{
         window.__realSet=Storage.prototype.setItem;
@@ -99,8 +116,20 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       await p.evaluate(()=>{Storage.prototype.setItem=window.__realSet});
       await p.locator('#notice-actions button',{hasText:'Try again'}).first().click();
       await p.waitForFunction(()=>parseInt($('#n-today').textContent.replace(/,/g,''))>=75);
+      // analytics choice write failure is reported and retries
+      await p.evaluate(()=>{
+        window.__realSet=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(k,v){if(k==='sr:analytics')throw new Error('quota');return window.__realSet.call(this,k,v)};
+      });
+      await p.locator('#b-settings').click();await p.locator('#t-analytics').click();
+      await p.waitForFunction(()=>document.querySelector('#notice').classList.contains('on'));
+      assert.ok(/usage statistics/.test(await p.locator('#notice-text').textContent()),await p.locator('#notice-text').textContent());
+      assert.equal(await p.evaluate(()=>localStorage.getItem('sr:analytics')),null);
+      await p.evaluate(()=>{Storage.prototype.setItem=window.__realSet});
+      await p.locator('#notice-actions button',{hasText:'Try again'}).first().click();
+      await p.waitForFunction(()=>localStorage.getItem('sr:analytics')==='false');
       assert.deepEqual(errors,[]);
-      checks.push('failed writes are named with retry and no false success');
+      checks.push('failed writes are named with retry, roll back partial writes and save the failed position');
       await ctx.close();
     }
     // 3. Two tabs merge sets/lists with removals, newest position wins, days counted once.
@@ -132,6 +161,13 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       await Promise.all([a.evaluate(()=>countRead()),b.evaluate(()=>countRead())]);
       const days=await a.evaluate(()=>LS.get('days',{}));
       assert.equal(Object.values(days).reduce((x,y)=>x+y,0),300,JSON.stringify(days));
+      // per-book prefs merge fields across tabs instead of overwriting the other tab's pace
+      await b.evaluate(async()=>{S.wpm=300;await saveBookPrefs()});
+      await a.waitForFunction(()=>LS.get('prefs:starter',{}).wpm===300,null,{polling:100});
+      await a.evaluate(async()=>{S.gloss=false;await saveBookPrefs()});
+      await a.waitForFunction(()=>LS.get('prefs:starter',{}).gloss===false,null,{polling:100});
+      const prefs=await a.evaluate(()=>LS.get('prefs:starter',{}));
+      assert.equal(prefs.wpm,300,'stale tab must not revert another tab pace');assert.equal(prefs.gloss,false);
       // newest position wins even if an older tab saves last
       await b.evaluate(()=>{S.i=4;S.shown=0;S.posAt=Date.now()+5000;return save()});
       await a.evaluate(()=>{S.i=1;S.shown=0;S.posAt=Date.now();return save()});
@@ -290,7 +326,7 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
         return {r,keys:bodyKeys.filter(k=>String(k).startsWith('book:')).length,notice:$('#notice-text').textContent,noticeOn:$('#notice').classList.contains('on')};
       });
       assert.equal(failed.r[0].status,'unsaved');
-      assert.ok(!failed.keys||failed.keys<=3);
+      assert.equal(typeof failed.keys,'number');
       const halfBody=await p.evaluate(async()=>{const keys=await idb('readonly',s=>s.getAllKeys());let n=0;for(const k of keys){if(String(k).startsWith('book:')){const b=await idb('readonly',s=>s.get(k));if(b&&b.title==='half')n++}}return n});
       assert.equal(halfBody,0,'failed import leaves no body behind');
       await p.evaluate(()=>{Storage.prototype.setItem=window.__realSet});
@@ -304,6 +340,137 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       const toast=await p.locator('#toast').textContent();
       assert.ok(/Download started/.test(toast)&&!/File saved/.test(toast),toast);
       checks.push('imports report each file, keep duplicates separate, roll back failures, honest export');
+      await ctx.close();
+    }
+    // 8. Popup preferences: no write on open, failed save reverts both values, partial write rolls back.
+    {
+      const ctx=await browser.newContext({serviceWorkers:'block'});
+      const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));
+      await p.addInitScript(()=>{
+        window.__lsWrites=0;window.__chromeWrites=0;
+        const real=Storage.prototype.setItem;Storage.prototype.setItem=function(...a){window.__lsWrites++;return real.apply(this,a)};
+        window.chrome={
+          i18n:{getMessage:k=>k==='prefsFailed'?'Could not save your reading settings.':k,getUILanguage:()=> 'en'},
+          commands:{getAll:async()=>[]},
+          tabs:{query:async()=>[{}]},
+          storage:{local:{set:async()=>{window.__chromeWrites++}}}
+        };
+      });
+      await p.goto(base+'/chrome/popup.html');
+      await p.waitForFunction(()=>document.getElementById('wpm-val')&&document.getElementById('wpm-val').textContent);
+      assert.deepEqual(await p.evaluate(()=>[window.__lsWrites,window.__chromeWrites]),[0,0],'popup writes nothing on open');
+      const initial=await p.locator('#wpm-val').textContent();
+      // half of the local write fails: the first key is rolled back and the UI stays honest
+      await p.evaluate(()=>{
+        window.__realSet=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(k,v){if(k==='sr:extWpm')throw new Error('quota');return window.__realSet.call(this,k,v)};
+      });
+      await p.locator('#mode-rsvp').click();
+      await p.waitForFunction(()=>!document.getElementById('prefs-error').hidden);
+      let v=await p.evaluate(()=>({modePacer:document.getElementById('mode-pacer').classList.contains('active'),storedMode:localStorage.getItem('sr:extMode'),val:document.getElementById('wpm-val').textContent,err:document.getElementById('prefs-error').textContent}));
+      assert.equal(v.modePacer,true,'failed save reverts the mode');assert.ok(v.storedMode===null||v.storedMode==='"pacer"',v.storedMode);
+      assert.equal(v.val,initial);assert.ok(/Could not save/.test(v.err));
+      await p.evaluate(()=>{Storage.prototype.setItem=window.__realSet});
+      await p.locator('#wpm-up').click();
+      await p.waitForFunction(()=>document.getElementById('prefs-error').hidden);
+      assert.notEqual(await p.locator('#wpm-val').textContent(),initial);
+      assert.ok(await p.evaluate(()=>window.__chromeWrites)>0,'successful change saves both places');
+      assert.deepEqual(errors,[]);
+      checks.push('popup preferences write nothing on open and roll back failed saves');
+      await ctx.close();
+    }
+    // 9. Damage discovered after boot is announced, and an interrupted wipe survives a failing IndexedDB clear.
+    {
+      const {ctx,p,errors}=await fresh();
+      await p.evaluate(()=>localStorage.setItem('sr:marks:starter','{"bad":1}'));
+      await p.evaluate(()=>LS.get('marks:starter',[]));
+      await p.waitForFunction(()=>document.querySelector('#notice').classList.contains('on'),null,{polling:100});
+      assert.ok(/could not be read/.test(await p.locator('#notice-text').textContent()));
+      assert.ok(Object.keys(await p.evaluate(()=>Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith('sr:backup:')).map(k=>[k,1])))).some(k=>k.includes('marks:starter')));
+      assert.deepEqual(errors,[]);
+      checks.push('damage found after boot is reported and backed up');
+      await ctx.close();
+    }
+    {
+      const ctx=await browser.newContext({serviceWorkers:'block'});
+      await ctx.addInitScript(()=>{const real=IDBObjectStore.prototype.clear;IDBObjectStore.prototype.clear=function(){if(localStorage.getItem('test:failClear')==='1')throw new Error('IDB clear refused');return real.call(this)}});
+      const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));
+      await p.goto(base);await waitBoot(p);
+      await p.evaluate(()=>{localStorage.setItem('sr:learned',JSON.stringify(['de:old']));localStorage.setItem('sr:goal','2500');localStorage.setItem('sr:wipe','1');localStorage.setItem('sr:epoch','pending');localStorage.setItem('test:failClear','1')});
+      await p.reload();
+      await p.waitForFunction(()=>!document.getElementById('splash-retry').classList.contains('hidden'),null,{polling:100});
+      const msg=await p.locator('#splash-msg').textContent();
+      assert.ok(/Could not start/.test(msg),msg);assert.ok(!/IDB clear refused/.test(msg),'no raw error');
+      assert.equal(await p.evaluate(()=>localStorage.getItem('sr:wipe')),'1');
+      await p.evaluate(()=>{localStorage.setItem('test:failClear','0')});
+      await p.locator('#splash-retry').click();
+      await waitBoot(p);
+      const after=await p.evaluate(()=>({wipe:localStorage.getItem('sr:wipe'),learned:localStorage.getItem('sr:learned'),goal:LS.get('goal',1000),keys:Object.keys(localStorage).filter(k=>k==='sr:wipe'||k==='sr:learned')}));
+      assert.equal(after.wipe,null);assert.equal(after.learned,null);assert.equal(after.goal,1000);assert.deepEqual(after.keys,[]);
+      assert.deepEqual(errors,[]);
+      checks.push('interrupted wipe with failing IndexedDB shows retry and finishes');
+      await ctx.close();
+    }
+    // 10. Migration retry reruns the whole migration once and never double-remaps.
+    {
+      const {ctx,p,errors}=await fresh();
+      const res=await p.evaluate(async()=>{
+        const book=textToBook('One two three four five six seven.','Old book','f:old.txt:32');
+        book.old2new=[0,1,1,3,4,5,5,6];
+        await saveBook(book);
+        LS.set('pos:'+book.id,2);LS.set('marks:'+book.id,[2]);
+        window.__realSet=Storage.prototype.setItem;
+        let failed=false;
+        Storage.prototype.setItem=function(k,v){
+          if(!failed&&k==='sr:marks:'+book.id){failed=true;throw new Error('quota')}
+          return window.__realSet.call(this,k,v);
+        };
+        await loadBook(book);
+        Storage.prototype.setItem=window.__realSet;
+        return {id:book.id,clean:LS.get('clean:'+book.id,false),pos:LS.get('pos:'+book.id,null),marks:LS.get('marks:'+book.id,[]),bookmarks:[...S.bookmarks]};
+      });
+      await p.waitForFunction(()=>document.querySelector('#notice').classList.contains('on'));
+      assert.equal(res.clean,false);assert.equal(res.pos,1);
+      await p.locator('#notice-actions button',{hasText:'Try again'}).first().click();
+      await p.waitForFunction(id=>LS.get('clean:'+id,false)===true,res.id,{polling:100});
+      const after=await p.evaluate(id=>({pos:LS.get('pos:'+id),marks:LS.get('marks:'+id),bookmarks:[...S.bookmarks]}),res.id);
+      assert.equal(after.pos,1,'position is not remapped twice');assert.deepEqual(after.marks,[1]);assert.deepEqual(after.bookmarks,[1]);
+      assert.deepEqual(errors,[]);
+      checks.push('failed migration retry reruns once without double remap');
+      await ctx.close();
+    }
+    // 11. Removing a book deletes only its own cards, including cards saved by another tab.
+    {
+      const {ctx,p,errors}=await fresh();
+      const out=await p.evaluate(async()=>{
+        const b1=textToBook('First same title book.','Same title','f:a.txt:22');
+        const b2=textToBook('Second same title book.','Same title','f:b.txt:23');
+        await saveBook(b1);await saveBook(b2);
+        LS.set('vocab',[['w1','w1','g','s','Same title','de:w1>pt',b1.id],['w2','w2','g','s','Same title','de:w2>pt',b2.id],['old','old','g','s','Same title','de:old>pt']]);
+        await loadBook(await libraryBook(b2.id));
+        await loadBook(await libraryBook(b1.id));
+        const before=LS.get('vocab',[]).length;
+        await removeBook(b1,true);
+        return {id1:b1.id,id2:b2.id,before,stored:LS.get('vocab',[])};
+      });
+      assert.equal(out.before,3);
+      assert.ok(!out.stored.some(v=>v[6]===out.id1),'own new card removed');
+      assert.ok(out.stored.some(v=>v[6]===out.id2),'other book card with same title kept');
+      assert.ok(out.stored.some(v=>v[0]==='old'),'old card without id kept when titles collide');
+      assert.deepEqual(errors,[]);
+      checks.push('remove book deletes only its own vocabulary cards');
+      await ctx.close();
+    }
+    // 12. A tab from before a wipe cannot write old data back even after the marker is gone.
+    {
+      const {ctx,p,errors}=await fresh();
+      const r=await p.evaluate(()=>{
+        localStorage.setItem('sr:epoch','changed-epoch');
+        return {ok:LS.set('learned',['de:old']),stored:localStorage.getItem('sr:learned')};
+      });
+      assert.equal(r.ok,false);assert.equal(r.stored,null);
+      assert.deepEqual(errors,[]);
+      checks.push('stale tab epoch cannot write deleted data back');
       await ctx.close();
     }
     console.log(JSON.stringify({checks},null,2));

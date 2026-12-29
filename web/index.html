@@ -215,6 +215,7 @@ body:has(.sheet.on) #notice{bottom:auto;top:calc(16px + env(safe-area-inset-top)
   <h1>Speedready</h1>
   <p role="status" id="splash-msg" data-t="loading">Preparing the dictionary…</p>
   <div id="pct">0%</div>
+  <button type="button" class="btn hidden" id="splash-retry" data-t="try_again">Try again</button>
 </div>
 
 <header>
@@ -760,6 +761,16 @@ Object.assign(UI.nl,{"damaged":"Sommige opgeslagen gegevens konden niet worden g
 Object.assign(UI.pl,{"damaged":"Niektórych zapisanych danych nie udało się odczytać ({what}). Zachowano kopię zapasową.","damaged_nobackup":"Niektórych zapisanych danych nie udało się odczytać ({what}).","not_saved":"Nie zapisano: {what}.","try_again":"Spróbuj ponownie","what_position":"twoja pozycja","what_bookmarks":"zakładki","what_words":"słowa","what_days":"dni czytania","what_library":"biblioteka","what_settings":"ustawienia","what_book":"książka","what_analytics":"statystyki użycia","delete_all":"Usuń wszystko","delete_all_warning":"To usunie twoje książki, pozycje, zakładki, słowa, dni czytania, ustawienia, kopie zapasowe, pobrane słowniki i anonimowy identyfikator użycia. Tego nie da się cofnąć.","delete_words_first":"Najpierw wyeksportuj słowa","delete_all_confirm":"Usuń wszystko","cancel":"Anuluj","done":"Gotowe","delete_word":"Usuń słowo","saved_words":"Zapisane słowa","saved_words_hint":"Słowa, które sprawdzasz. Usuń słowo, aby usunąć jego kartę.","no_saved_words":"Brak zapisanych słów.","vocab_full":"Twoja lista zapisanych słów jest pełna. Wyeksportuj ją przed dodaniem kolejnych.","remove_words_question":"Usunąć też słowa sprawdzone w tej książce?","remove_keep_words":"Usuń książkę, zostaw słowa","remove_with_words":"Usuń książkę i słowa","remove_failed":"Nie udało się usunąć „{t}”. Książka pozostaje w bibliotece.","recovered":"Odzyskano","recovered_books":"Odzyskano książki, których nie było w bibliotece: {n}.","import_results":"Wynik importu","result_added":"Dodano do biblioteki","result_unsaved":"Otwarto, ale nie udało się zapisać","result_failed":"Nie udało się otworzyć","exported":"Pobieranie rozpoczęte. Zaimportuj w Anki przez Plik › Importuj."});
 Object.assign(UI.ru,{"damaged":"Некоторые сохранённые данные не удалось прочитать ({what}). Резервная копия сохранена.","damaged_nobackup":"Некоторые сохранённые данные не удалось прочитать ({what}).","not_saved":"Не сохранено: {what}.","try_again":"Повторить","what_position":"ваше место","what_bookmarks":"закладки","what_words":"слова","what_days":"дни чтения","what_library":"библиотека","what_settings":"настройки","what_book":"книга","what_analytics":"статистика использования","delete_all":"Удалить всё","delete_all_warning":"Будут удалены ваши книги, места чтения, закладки, слова, дни чтения, настройки, резервные копии, загруженные словари и анонимный идентификатор использования. Отменить это нельзя.","delete_words_first":"Сначала экспортировать слова","delete_all_confirm":"Удалить всё","cancel":"Отмена","done":"Готово","delete_word":"Удалить слово","saved_words":"Сохранённые слова","saved_words_hint":"Слова, которые вы искали. Удалите слово, чтобы убрать карточку.","no_saved_words":"Сохранённых слов пока нет.","vocab_full":"Список сохранённых слов заполнен. Экспортируйте его перед добавлением новых.","remove_words_question":"Удалить также слова, которые вы искали в этой книге?","remove_keep_words":"Убрать книгу, оставить слова","remove_with_words":"Убрать книгу и слова","remove_failed":"Не удалось убрать «{t}». Книга осталась в библиотеке.","recovered":"Восстановлено","recovered_books":"Восстановлено книг, которых не было в библиотеке: {n}.","import_results":"Результат импорта","result_added":"Добавлено в библиотеку","result_unsaved":"Открыто, но не удалось сохранить","result_failed":"Не удалось открыть","exported":"Загрузка началась. Импортируйте файл в Anki через Файл › Импорт."});
 Object.assign(UI.sv,{"damaged":"En del sparade data kunde inte läsas ({what}). En säkerhetskopia sparades.","damaged_nobackup":"En del sparade data kunde inte läsas ({what}).","not_saved":"Inte sparat: {what}.","try_again":"Försök igen","what_position":"din plats","what_bookmarks":"bokmärken","what_words":"ord","what_days":"läsdagar","what_library":"biblioteket","what_settings":"inställningarna","what_book":"boken","what_analytics":"användningsstatistik","delete_all":"Radera allt","delete_all_warning":"Detta raderar dina böcker, platser, bokmärken, ord, läsdagar, inställningar, säkerhetskopior, nedladdade ordböcker och anonyma användnings-id. Det går inte att ångra.","delete_words_first":"Exportera orden först","delete_all_confirm":"Radera allt","cancel":"Avbryt","done":"Klar","delete_word":"Radera ord","saved_words":"Sparade ord","saved_words_hint":"Ord du har slagit upp. Radera ett ord för att ta bort dess kort.","no_saved_words":"Inga sparade ord än.","vocab_full":"Din lista med sparade ord är full. Exportera den innan du lägger till fler.","remove_words_question":"Radera också orden du slog upp i den här boken?","remove_keep_words":"Ta bort boken, behåll orden","remove_with_words":"Ta bort boken och orden","remove_failed":"Kunde inte ta bort ”{t}”. Boken finns kvar i biblioteket.","recovered":"Återställd","recovered_books":"Återställde {n} böcker som inte fanns i biblioteket.","import_results":"Importresultat","result_added":"Tillagd i biblioteket","result_unsaved":"Öppnad, men kunde inte sparas","result_failed":"Kunde inte öppnas","exported":"Nedladdningen har börjat. Importera den i Anki via Arkiv › Importera."});
+Object.assign(UI.en,{start_failed:"Could not start the reader. Check your connection or storage, then try again."});
+Object.assign(UI.pt,{start_failed:"Não foi possível iniciar o leitor. Verifique a conexão ou o espaço de armazenamento e tente de novo."});
+Object.assign(UI.es,{start_failed:"No se pudo iniciar el lector. Comprueba la conexión o el almacenamiento e inténtalo de nuevo."});
+Object.assign(UI.fr,{start_failed:"Impossible de démarrer le lecteur. Vérifie la connexion ou le stockage, puis réessaie."});
+Object.assign(UI.de,{start_failed:"Der Reader konnte nicht gestartet werden. Prüfe Verbindung oder Speicher und versuche es erneut."});
+Object.assign(UI.it,{start_failed:"Non è stato possibile avviare il lettore. Controlla connessione o spazio e riprova."});
+Object.assign(UI.nl,{start_failed:"De lezer kon niet starten. Controleer verbinding of opslag en probeer het opnieuw."});
+Object.assign(UI.pl,{start_failed:"Nie udało się uruchomić czytnika. Sprawdź połączenie lub pamięć i spróbuj ponownie."});
+Object.assign(UI.ru,{start_failed:"Не удалось запустить читалку. Проверьте подключение или память и повторите попытку."});
+Object.assign(UI.sv,{start_failed:"Kunde inte starta läsaren. Kontrollera anslutning eller lagring och försök igen."});
 const LANGS=Object.keys(UI).map(c=>{const n=new Intl.DisplayNames([c],{type:'language'}).of(c);return [c,n[0].toUpperCase()+n.slice(1)]});   // every interface language, named in itself
 // Which language this build reads and glosses into comes from bundle.json and the dictionary's own
 // src/tgt fields, so swapping the shipped pair is a rebuild of the assets, not an edit to this file.
@@ -789,6 +800,7 @@ function applyLang(){
 }
 
 //////////////////// state ////////////////////
+var SR_READY=false;
 // Stored data is shared by tabs and survives updates. Reads never trust a stored value blindly:
 // unreadable JSON or a wrong shape is copied to a backup key first (never overwritten with a default),
 // the readable part is kept, and the reader is told once. Writes re-read and merge under a Web Lock.
@@ -801,7 +813,7 @@ const LS=(()=>{
     if(Array.isArray(d)){
       if(!Array.isArray(v))return null;
       if(k==='learned'||k==='unknown')return v.filter(x=>typeof x==='string');
-      if(k==='vocab')return v.filter(x=>Array.isArray(x)&&x.length>=5&&x.slice(0,5).every(y=>typeof y==='string')&&(x[5]===undefined||typeof x[5]==='string')).map(x=>x.slice(0,6));
+      if(k==='vocab')return v.filter(x=>Array.isArray(x)&&x.length>=5&&x.slice(0,5).every(y=>typeof y==='string')&&(x[5]===undefined||typeof x[5]==='string')&&(x[6]===undefined||typeof x[6]==='string')).map(x=>x.slice(0,7));
       if(k==='library')return v.filter(x=>x&&typeof x==='object'&&typeof x.id==='string'&&typeof x.title==='string')
         .map(x=>({...x,lang:typeof x.lang==='string'?x.lang:'',n:Number.isFinite(x.n)?x.n:0,fp:typeof x.fp==='string'?x.fp:''}));
       if(k.startsWith('marks:'))return v.filter(x=>Number.isInteger(x)&&x>=0);
@@ -813,7 +825,7 @@ const LS=(()=>{
     }
     if(k.startsWith('removed:')){
       if(!v||typeof v!=='object'||Array.isArray(v))return null;
-      const out={},now=Date.now();for(const [id,at] of Object.entries(v))if(typeof at==='number'&&Number.isFinite(at)&&now-at<30*864e5)out[id]=at;return out;
+      const out={},now=Date.now();for(const [id,at] of Object.entries(v))if(typeof at==='number'&&Number.isFinite(at)&&(k==='removed:library'||now-at<30*864e5))out[id]=at;return out;
     }
     if(k.startsWith('pos:'))return typeof v==='number'&&Number.isFinite(v)&&v>=0?Math.trunc(v):null;
     if(k.startsWith('prefs:')){
@@ -824,6 +836,10 @@ const LS=(()=>{
       if(typeof v.gloss==='boolean')out.gloss=v.gloss;
       if(typeof v.tts==='boolean')out.tts=v.tts;
       if(typeof v.chunk==='number'&&Number.isFinite(v.chunk))out.chunk=v.chunk;
+      if(v.at&&typeof v.at==='object'&&!Array.isArray(v.at)){
+        const at={};for(const f of ['wpm','mode','gloss','tts','chunk'])if(typeof v.at[f]==='number'&&Number.isFinite(v.at[f]))at[f]=v.at[f];
+        if(Object.keys(at).length)out.at=at;
+      }
       return out;
     }
     if(k.startsWith('clean:')||typeof d==='boolean')return typeof v==='boolean'?v:null;
@@ -849,6 +865,7 @@ const LS=(()=>{
       }catch{}
     }else pending.set(k,raw);
     damaged.set(k,{label:entry.label,backed:entry.backed&&ok});
+    if(SR_READY)setTimeout(()=>showDamaged(),0);
     return d;
   };
   return {
@@ -863,7 +880,10 @@ const LS=(()=>{
       return out;
     },
     set(k,v){
-      if(k!=='wipe'){try{if(localStorage.getItem('sr:wipe')!==null)return false}catch{return false}}
+      if(k!=='wipe'){try{
+        if(localStorage.getItem('sr:wipe')!==null)return false;
+        if((localStorage.getItem('sr:epoch')||null)!==PAGE_EPOCH)return false;
+      }catch{return false}}
       if(pending.has(k)){
         const raw=pending.get(k);
         try{
@@ -875,7 +895,10 @@ const LS=(()=>{
       try{localStorage.setItem(rawKey(k),JSON.stringify(v));return true}catch{return false}
     },
     remove(k){
-      if(k!=='wipe'&&k!=='removed:'+k){try{if(localStorage.getItem('sr:wipe')!==null)return false}catch{return false}}
+      if(k!=='wipe'){try{
+        if(localStorage.getItem('sr:wipe')!==null)return false;
+        if((localStorage.getItem('sr:epoch')||null)!==PAGE_EPOCH)return false;
+      }catch{return false}}
       try{localStorage.removeItem(rawKey(k));return true}catch{return false}
     },
     labelOf
@@ -883,12 +906,13 @@ const LS=(()=>{
 })();
 function hasWipe(){try{return localStorage.getItem('sr:wipe')!==null}catch{return false}}
 function clearLocalExceptAnalytics(){
-  const keep='sr:analytics',drop=[];
-  try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('sr:')&&k!==keep&&k!=='sr:wipe')drop.push(k)}}catch{return false}
+  const keep=new Set(['sr:analytics','sr:wipe','sr:epoch']),drop=[];
+  try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('sr:')&&!keep.has(k))drop.push(k)}}catch{return false}
   let ok=true;for(const k of drop){try{localStorage.removeItem(k)}catch{ok=false}}
   return ok;
 }
 if(hasWipe())clearLocalExceptAnalytics();   // an interrupted "Delete everything" finishes before anything loads
+const PAGE_EPOCH=(()=>{try{return localStorage.getItem('sr:epoch')||null}catch{return null}})();
 async function withStateLock(fn){
   if(navigator.locks&&navigator.locks.request)return navigator.locks.request('speedready-state',fn);
   return fn();
@@ -897,9 +921,10 @@ function mergeListLocked(k,idOf,add=[],removeIds=[]){
   const stored=LS.get(k,[]),rem=LS.get('removed:'+k,{})||{},now=Date.now();
   for(const x of add)delete rem[idOf(x)];
   for(const id of removeIds)rem[id]=now;
-  // keep tombstones for a month, capped so old removals never grow without limit
-  const entries=Object.entries(rem).sort((a,b)=>b[1]-a[1]).slice(0,2000);
-  for(const key of Object.keys(rem))delete rem[key];for(const [id,at] of entries)if(now-at<30*864e5)rem[id]=at;
+  // keep tombstones for a month (library removals stay so a failing cleanup never recovers a deleted book)
+  const entries=Object.entries(rem).sort((a,b)=>b[1]-a[1]).slice(0,5000);
+  for(const key of Object.keys(rem))delete rem[key];
+  for(const [id,at] of entries)if(k==='library'||now-at<30*864e5)rem[id]=at;
   const addIds=new Set(add.map(idOf)),removed=new Set(removeIds);
   const addMap=new Map(add.map(x=>[idOf(x),x]));
   let merged;
@@ -918,8 +943,16 @@ function mergeListLocked(k,idOf,add=[],removeIds=[]){
     merged=[...stored.filter(x=>!removed.has(idOf(x))),...add];
     const seen=new Set();merged=merged.filter(x=>{const id=idOf(x);if(seen.has(id)||rem[id])return false;seen.add(id);return true});
   }
-  const okSet=LS.set(k,merged),okRem=LS.set('removed:'+k,rem);
-  return {ok:okSet&&okRem,merged};
+  let rawSet=null,rawRem=null;
+  try{rawSet=localStorage.getItem('sr:'+k);rawRem=localStorage.getItem('sr:removed:'+k)}catch{}
+  const okSet=LS.set(k,merged);
+  if(!okSet)return {ok:false,merged:stored};
+  const okRem=LS.set('removed:'+k,rem);
+  if(!okRem){   // roll the list back so memory and storage stay on the same side
+    try{if(rawSet===null)localStorage.removeItem('sr:'+k);else localStorage.setItem('sr:'+k,rawSet)}catch{}
+    return {ok:false,merged:stored};
+  }
+  return {ok:true,merged};
 }
 async function updateList(k,idOf,add=[],removeIds=[]){
   // if the reader deleted a book, do not recover its body on start
@@ -932,7 +965,7 @@ const S={dict:null,bundle:null,book:null,i:0,timer:null,playing:false,cells:[],p
          wpm:LS.get('wpm',120),gloss:LS.get('gloss',true),dark:LS.get('dark',!matchMedia('(prefers-color-scheme: light)').matches),
          size:LS.get('size',19),tts:LS.get('tts',false),learned:new Set(LS.get('learned',[])),
          voice:null,voiceName:LS.get('voiceName',null),rate:LS.get('rate',0.9),speaking:false,warm:false,
-         genderOn:LS.get('gender',true),bundled:null,native:LS.get('native',null),posAt:0,shown:-1,wiping:false};
+         genderOn:LS.get('gender',true),bundled:null,native:LS.get('native',null),posAt:0,shown:-1,wiping:false,booting:false,prefs:{}};
 const $=s=>document.querySelector(s), page=$('#page');
 function syncSwitches(){for(const id of ['t-gloss','t-gender','t-dark','t-tts','t-analytics'])$('#'+id).setAttribute('aria-checked',String($('#'+id).classList.contains('on')))}
 let toastTimer=null;
@@ -940,14 +973,15 @@ function toast(msg){
   const t=$('#toast'); t.textContent=msg; t.classList.add('on');
   clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('on'),msg.length>60?6500:3200);
 }
-let noticeRetry=null;const noticeQueue=[];
+let noticeRetry=null,noticeLabels='';const noticeQueue=[];
 function showNotice(msg,actions=[]){
   const box=$('#notice'),text=$('#notice-text'),bar=$('#notice-actions');
+  const labels=actions.map(a=>a.label).join('|');
   if(box.classList.contains('on')){
-    if(!noticeQueue.some(n=>n.msg===msg)&&text.textContent!==msg)noticeQueue.push({msg,actions});
+    if(!noticeQueue.some(n=>n.msg===msg&&n.labels===labels)&&!(text.textContent===msg&&noticeLabels===labels))noticeQueue.push({msg,actions,labels});
     return;
   }
-  text.textContent=msg;bar.replaceChildren();
+  noticeLabels=labels;text.textContent=msg;bar.replaceChildren();
   for(const a of actions){
     const b=document.createElement('button');b.type='button';b.className='btn'+(a.primary?' primary':'');b.textContent=a.label;
     b.onclick=async()=>{if(a.fn){try{const ok=await a.fn();if(ok!==false)clearNotice()}catch{}}else clearNotice()};
@@ -958,7 +992,7 @@ function showNotice(msg,actions=[]){
 }
 function clearNotice(){
   const box=$('#notice');if(box){box.classList.remove('on');$('#notice-text').textContent='';$('#notice-actions').replaceChildren()}
-  noticeRetry=null;
+  noticeRetry=null;noticeLabels='';
   if(noticeQueue.length){const n=noticeQueue.shift();showNotice(n.msg,n.actions)}
 }
 function notSaved(what,retry){
@@ -1376,7 +1410,7 @@ async function remember(word,lemma,gloss,i){
   if(!gloss)return false;
   const id=lk(lemma)+'>'+S.native;   // German 'in' and English 'in' are different cards; so is the same word in another language
   if(S.vocab.some(v=>vid(v)===id))return true;
-  const card=[word,lemma,gloss,S.book.words.slice(sentStart(i),sentEnd(i)).join(' '),S.book.title,id];
+  const card=[word,lemma,gloss,S.book.words.slice(sentStart(i),sentEnd(i)).join(' '),S.book.title,id,S.book.id];
   const res=await withStateLock(()=>{
     const stored=LS.get('vocab',[]);
     if(stored.some(v=>vid(v)===id))return {ok:true,merged:stored};
@@ -1420,20 +1454,26 @@ function exportAnki(){
 const marksKey=()=>'marks:'+(S.book?.id||'starter');
 function loadMarks(){S.bookmarks=LS.get(marksKey(),[]).filter(i=>Number.isInteger(i)&&i>=0&&i<S.book.words.length)}
 function atBookmark(){return S.bookmarks.some(m=>Math.abs(m-S.i)<5)}
-async function toggleBookmark(){
+async function setBookmarkAt(pos,adding,report=true){
   if(!S.book)return false;
-  const hit=S.bookmarks.find(m=>Math.abs(m-S.i)<5),prev=[...S.bookmarks];
-  if(hit!==undefined)S.bookmarks=S.bookmarks.filter(m=>m!==hit);
-  else{S.bookmarks.push(S.i);S.bookmarks.sort((a,b)=>a-b)}
-  if(S.book.temporary){buildMarks();updateStar();toast(hit!==undefined?T('remove_bookmark'):T('add_bookmark'));return true}
-  const res=await updateList(marksKey(),String,hit!==undefined?[]:[S.i],hit!==undefined?[String(hit)]:[]);
+  const res=await updateList(marksKey(),String,adding?[pos]:[],adding?[]:[String(pos)]);
   if(!res.ok){
-    S.bookmarks=prev;buildMarks();updateStar();
-    notSaved(T('what_bookmarks'),()=>toggleBookmark());return false;
+    notSaved(T('what_bookmarks'),()=>setBookmarkAt(pos,adding,false));return false;
   }
   S.bookmarks=res.merged.filter(i=>Number.isInteger(i)&&i>=0&&i<S.book.words.length);
   buildMarks();updateStar();
-  toast(hit!==undefined?T('remove_bookmark'):T('add_bookmark'));return true;
+  if(report)toast(adding?T('add_bookmark'):T('remove_bookmark'));
+  return true;
+}
+async function toggleBookmark(){
+  if(!S.book)return false;
+  const hit=S.bookmarks.find(m=>Math.abs(m-S.i)<5),prev=[...S.bookmarks];
+  if(S.book.temporary){
+    if(hit!==undefined)S.bookmarks=S.bookmarks.filter(m=>m!==hit);
+    else{S.bookmarks.push(S.i);S.bookmarks.sort((a,b)=>a-b)}
+    buildMarks();updateStar();toast(hit!==undefined?T('remove_bookmark'):T('add_bookmark'));return true;
+  }
+  return setBookmarkAt(hit!==undefined?hit:S.i,hit===undefined);
 }
 function updateStar(){$('#b-mark').textContent=atBookmark()?'★':'☆'}
 function buildMarks(){
@@ -1493,6 +1533,7 @@ addEventListener('keydown',e=>{
 let saveTimer=null,daysBusy=null;
 const bookKey=()=>'pos:'+(S.book?.id||'starter');
 const prefsKey=()=>'prefs:'+(S.book?.id||'starter');
+const prefsFields=['wpm','mode','gloss','tts'];
 const prefsSnapshot=()=>({wpm:S.wpm,mode:S.mode,gloss:S.gloss,tts:S.tts});
 function writePositionNow(){
   if(!S.book||S.book.temporary)return true;
@@ -1500,7 +1541,20 @@ function writePositionNow(){
   if(S.posAt&&S.posAt<at)return true;   // another tab has a newer place in this book
   return LS.set(k,S.i)&&LS.set(k+':at',S.posAt||Date.now());
 }
-function writePrefsNow(){return S.book?LS.set(prefsKey(),prefsSnapshot()):true}
+function writePrefsNow(){
+  if(!S.book)return true;
+  const stored=LS.get(prefsKey(),{})||{},storedAt=stored.at||{},snap=prefsSnapshot();
+  const out={},at={},commit=[];
+  for(const f of prefsFields){
+    const cur=S.prefs[f],dirty=!cur||cur.v!==snap[f];
+    if(dirty){const stamp=Math.max(Date.now(),(storedAt[f]||0)+1);out[f]=snap[f];at[f]=stamp;commit.push([f,snap[f],stamp])}
+    else{const v=(f in stored)?stored[f]:snap[f];out[f]=v;at[f]=storedAt[f]||0}
+  }
+  if(!commit.length)return true;
+  if(!LS.set(prefsKey(),{...out,at}))return false;
+  for(const [f,v,stamp] of commit)S.prefs[f]={v,at:stamp};
+  return true;
+}
 async function saveBookPrefs(){
   if(!S.book)return true;
   const ok=await withStateLock(()=>writePrefsNow());
@@ -1584,6 +1638,29 @@ function sessionEnd(){
 }
 
 //////////////////// loading books ////////////////////
+async function migrateOldBook(book){
+  if(book.temporary||!book.old2new||LS.get('clean:'+book.id,false))return true;
+  const migKey='migrating:'+book.id,saved=LS.get(migKey,null);
+  let posRaw,marksRaw;
+  if(saved&&typeof saved==='object'&&!Array.isArray(saved)&&'pos' in saved&&Array.isArray(saved.marks)){
+    posRaw=saved.pos;marksRaw=saved.marks;
+  }else{
+    posRaw=LS.get(bookKey(),null);marksRaw=LS.get(marksKey(),[]);
+    if(!LS.set(migKey,{pos:posRaw,marks:marksRaw})){notSaved(T('what_book'),()=>migrateOldBook(book));return false}
+  }
+  const m=TextClean.remap.bind(null,book.old2new,book.words.length);
+  book._migPos=posRaw===null?null:m(posRaw);book._migMarks=marksRaw.map(m);
+  const okPos=posRaw===null||LS.set(bookKey(),book._migPos);
+  const okMarks=LS.set(marksKey(),book._migMarks);
+  const okClean=okPos&&okMarks&&LS.set('clean:'+book.id,true);
+  if(okClean){LS.remove(migKey);delete book._migPos;delete book._migMarks;return true}
+  notSaved(T('what_book'),async()=>{
+    const ok=await migrateOldBook(book);
+    if(ok&&S.book===book){loadMarks();buildMarks();show(false)}
+    return ok;
+  });
+  return false;
+}
 async function loadBook(book,startAt){
   if(!book?.words?.length)throw new Error(T('no_text_file'));
   pause();
@@ -1593,22 +1670,20 @@ async function loadBook(book,startAt){
   page.lang=book.lang||'und';page.dir=book.lang?(Reading.rtl(book.lang)?'rtl':'ltr'):'auto';
   page.classList.toggle('cjk',/^(zh|ja|th|lo|km|my)$/.test(book.lang));
   $('#rsvp').dir=page.dir;
-  if(!book.temporary&&book.old2new&&!LS.get('clean:'+book.id,false)){   // positions saved before cleanup index the raw words: move them once
-    const pos=LS.get(bookKey(),null),n=book.words.length,m=TextClean.remap.bind(null,book.old2new,n);
-    const migrated=(pos===null||LS.set(bookKey(),m(pos)))&&LS.set(marksKey(),LS.get(marksKey(),[]).map(m))&&LS.set('clean:'+book.id,true);
-    if(!migrated)notSaved(T('what_book'),()=>LS.set('clean:'+book.id,true));
-  }
-  const position=startAt??(book.temporary?0:LS.get(bookKey(),book.old2new?TextClean.start(book.chapters,book.words.length):0));
+  const migOk=await migrateOldBook(book);   // positions saved before cleanup index the raw words: move once, idempotently
+  const position=startAt??(book.temporary?0:!migOk&&book._migPos!==undefined&&book._migPos!==null?book._migPos:LS.get(bookKey(),book.old2new&&migOk?TextClean.start(book.chapters,book.words.length):0));
   S.i=Math.max(0,Math.min(Number.isFinite(position)?Math.trunc(position):0,book.words.length-1));
   S.shown=S.i;S.posAt=startAt!=null?Date.now():(book.temporary?Date.now():LS.get(bookKey()+':at',0));
   computeGenders();useDictFor(book);
   const pr=book.temporary?null:LS.get(prefsKey(),null); // each book keeps its own pace and mode
+  S.prefs={};
   if(pr){S.wpm=pr.wpm??S.wpm;S.gloss=pr.gloss??S.gloss;S.tts=pr.tts??S.tts;
+         for(const f of prefsFields)if(pr[f]!==undefined)S.prefs[f]={v:pr[f],at:(pr.at&&pr.at[f])||0};
          $('#wpm').textContent=S.wpm;$('#t-gloss').classList.toggle('on',S.gloss);
          document.body.classList.toggle('plain',!S.gloss);$('#t-tts').classList.toggle('on',S.tts);
          $('#voice-box').classList.toggle('hidden',!S.tts);}
   syncSwitches();
-  if(!book.temporary)loadMarks();
+  if(!book.temporary){if(!migOk&&book._migMarks)S.bookmarks=book._migMarks.filter(i=>Number.isInteger(i)&&i>=0&&i<book.words.length);else loadMarks()}
   else if(!samePage)S.bookmarks=[];
   renderPage(S.i); setMode(samePage?S.mode:pr?.mode||'pacer'); buildChapters(); buildMarks(); buildLibrary();
   if(!book.temporary&&!LS.set('lastBook',book.id))notSaved(T('what_book'),()=>LS.set('lastBook',S.book?.id||book.id));
@@ -1674,6 +1749,9 @@ async function fetchJSON(url,onProgress){
   return unpack(await new Blob(chunks).arrayBuffer());   // plain JSON, or gzip (the extension ships its dictionary gzipped)
 }
 async function boot(){
+  if(S.booting)return false;
+  S.booting=true;
+  $('#splash-retry').classList.add('hidden');$('#splash-msg').textContent=T('loading');$('#pct').textContent='0%';
   if(!S.ui){const dev=(navigator.language||'en').slice(0,2).toLowerCase();S.ui=UI[dev]?dev:'en'}  // follow the device, changeable in settings
   applyLang();
   PostHog.track('app_opened');
@@ -1703,15 +1781,22 @@ async function boot(){
     await loadBook(last&&last!=='starter'&&await libraryBook(last)||await starterBook());
     pickVoice();
     $('#splash').classList.add('hidden');
+    SR_READY=true;
     showDamaged();
     if(recovered)showNotice(T('recovered_books').replace('{n}',recovered),[{label:T('close')}]);
     syncSwitches();
     openShared();
   }catch(e){
-    $('#splash-msg').textContent=T('cannot_open')+e.message;
+    console.error(e);
+    S.booting=false;
+    $('#splash-msg').textContent=T('start_failed');
     $('#pct').textContent='';
+    $('#splash-retry').classList.remove('hidden');
+    return false;
   }
+  S.booting=false;return true;
 }
+$('#splash-retry').onclick=()=>boot();
 function applyTheme(){document.documentElement.dataset.theme=S.dark?'dark':'light';
   $('meta[name=theme-color]').setAttribute('content',S.dark?'#101012':'#faf9f7');
   window.AndroidShell&&AndroidShell.theme(S.dark?'#101012':'#faf9f7')}
@@ -1781,7 +1866,7 @@ $('#t-gloss').onclick=e=>{S.gloss=!S.gloss;saveSetting('gloss',S.gloss);e.target
 $('#t-analytics').onclick=e=>{   // last event before the switch goes off, then nothing at all
   const off=e.target.classList.contains('on');e.target.classList.toggle('on',!off);
   if(off)PostHog.optOut();
-  PostHog.setOptOut(off);
+  if(!PostHog.setOptOut(off))notSaved(T('what_analytics'),()=>PostHog.setOptOut(off));
 };
 $('#t-gender').onclick=e=>{S.genderOn=!S.genderOn;saveSetting('gender',S.genderOn);e.target.classList.toggle('on',S.genderOn);
   if(S.book){renderPage(S.i);show(false)}};
@@ -1963,9 +2048,12 @@ function askRemove(b){
   openSheet('#s-remove');
 }
 async function removeBook(book,alsoWords){
+  const wasCurrent=S.book?.id===book.id;
+  if(wasCurrent){clearTimeout(saveTimer);S.book=null}   // no pending save may recreate keys after removal
   try{
     await idb('readwrite',s=>s.delete('book:'+book.id));
   }catch(e){   // body could not be deleted: the book stays listed and keeps everything
+    if(wasCurrent)S.book=book;
     closeSheets();buildLibrary();
     showNotice(T('remove_failed').replace('{t}',book.title),[
       {label:T('try_again'),primary:true,fn:()=>{closeSheets();return removeBook(book,alsoWords)}},{label:T('close')}]);
@@ -1989,15 +2077,18 @@ async function removeBook(book,alsoWords){
     return false;
   }
   if(alsoWords){
-    const removeIds=S.vocab.filter(v=>v[4]===book.title).map(vid);
-    if(removeIds.length){
-      const vres=await updateList('vocab',vid,[],removeIds);
-      if(vres.ok)S.vocab=vres.merged;
-      else{notSaved(T('what_words'),()=>removeBook(book,true));}
-    }
+    const vres=await withStateLock(()=>{
+      const stored=LS.get('vocab',[]);
+      const sameTitle=lib().some(x=>x.id!==book.id&&x.title===book.title);
+      const removeIds=stored.filter(v=>v[6]!==undefined&&v[6]!==''?v[6]===book.id:(v[4]===book.title&&!sameTitle)).map(vid);
+      if(!removeIds.length)return {ok:true,merged:stored};
+      return mergeListLocked('vocab',vid,[],removeIds);
+    });
+    if(vres.ok)S.vocab=vres.merged;
+    else notSaved(T('what_words'),()=>removeBook(book,true));
   }
   closeSheets();
-  if(S.book?.id===book.id){S.book=null;await loadBook(await starterBook())}else buildLibrary();
+  if(wasCurrent||S.book?.id===book.id)await loadBook(await starterBook());else buildLibrary();
   return true;
 }
 function buildLibrary(){
@@ -2129,28 +2220,27 @@ async function finishWipe(){
 }
 async function deleteEverything(){
   S.wiping=true;clearTimeout(saveTimer);clearTimeout(S.timer);clearInterval(keepAlive);try{speechSynthesis&&speechSynthesis.cancel()}catch{}
-  if(!LS.set('wipe',true)){
+  const nextEpoch=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
+  try{localStorage.setItem('sr:wipe','1');localStorage.setItem('sr:epoch',nextEpoch)}
+  catch(e){
     S.wiping=false;
     showNotice(T('not_saved').replace('{what}',T('delete_all')),[{label:T('try_again'),primary:true,fn:deleteEverything},{label:T('close')}]);
     return false;
   }
   try{await finishWipe()}
   catch(e){
-    showNotice(T('not_saved').replace('{what}',T('delete_all')),[{label:T('try_again'),primary:true,fn:async()=>{try{await finishWipe();location.reload();return true}catch{return false}}},{label:T('close')}]);
+    location.reload();   // boot finishes the marked wipe or shows a retryable start error
     return false;
   }
   location.reload();return true;
 }
-try{
-  localStorage.getItem('probe');
-  addEventListener('storage',e=>{
-    if(e.key==='sr:wipe'&&e.newValue!==null){
-      S.wiping=true;clearTimeout(saveTimer);clearTimeout(S.timer);clearInterval(keepAlive);
-      try{speechSynthesis&&speechSynthesis.cancel()}catch{}
-      location.reload();
-    }
-  });
-}catch{}
+addEventListener('storage',e=>{
+  if((e.key==='sr:wipe'&&e.newValue!==null)||(e.key==='sr:epoch'&&e.newValue!==null&&e.newValue!==PAGE_EPOCH)){
+    S.wiping=true;clearTimeout(saveTimer);clearTimeout(S.timer);clearInterval(keepAlive);
+    try{speechSynthesis&&speechSynthesis.cancel()}catch{}
+    location.reload();
+  }
+});
 // A book opened from another app ("Open with" on Android): the shell serves it at shared-file until it is taken
 async function openShared(){
   const r=await fetch('shared-file').catch(()=>null);if(!r||!r.ok)return;

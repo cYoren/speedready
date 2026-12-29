@@ -31,21 +31,21 @@ function renderPrefs() {
 }
 renderPrefs();
 
-async function savePrefs() {
-  const previous = {mode, wpm};
-  if (!set('extMode', mode) || !set('extWpm', wpm)) return false;
+async function savePrefs(previous) {
+  const rollback = () => { set('extMode', previous.mode); set('extWpm', previous.wpm); };
+  if (!set('extMode', mode) || !set('extWpm', wpm)) { rollback(); return false; }
   try {
     if (chrome.storage?.local?.set) await chrome.storage.local.set({extMode: mode, extWpm: wpm});
     return true;
   } catch {
-    set('extMode', previous.mode); set('extWpm', previous.wpm);
+    rollback();
     return false;
   }
 }
 async function changePrefs(apply) {
   const previous = {mode, wpm};
   apply();
-  const ok = await savePrefs();
+  const ok = await savePrefs(previous);
   if (!ok) {
     mode = previous.mode; wpm = previous.wpm;
     $('#prefs-error').textContent = t('prefsFailed');
