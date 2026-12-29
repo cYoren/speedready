@@ -37,5 +37,8 @@
  },
  "pdfBlocked": {
   "message": "Chrome non ha dato questo PDF all’estensione. Scaricalo e aggiungilo in Libri ☰."
+ },
+ "prefsFailed": {
+  "message": "Non è stato possibile salvare le impostazioni di lettura."
  }
 }

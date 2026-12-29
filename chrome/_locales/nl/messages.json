@@ -37,5 +37,8 @@
  },
  "pdfBlocked": {
   "message": "Chrome geeft deze pdf niet vrij voor de extensie. Download hem en voeg hem toe bij Boeken ☰."
+ },
+ "prefsFailed": {
+  "message": "Je leesinstellingen konden niet worden bewaard."
  }
 }

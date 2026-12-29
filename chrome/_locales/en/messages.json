@@ -37,5 +37,8 @@
  },
  "pdfBlocked": {
   "message": "The browser kept this PDF from the extension. Download it and add it in Books ☰."
+ },
+ "prefsFailed": {
+  "message": "Could not save your reading settings."
  }
 }

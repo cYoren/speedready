@@ -37,5 +37,8 @@
  },
  "pdfBlocked": {
   "message": "Chrome no dejó que la extensión abra este PDF. Descárgalo y añádelo en Libros ☰."
+ },
+ "prefsFailed": {
+  "message": "No se pudieron guardar tus ajustes de lectura."
  }
 }

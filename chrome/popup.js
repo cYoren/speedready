@@ -5,7 +5,7 @@ const t = key => chrome.i18n.getMessage(key) || key;
 for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
 
 const get = (k, d) => { try { const v = localStorage.getItem('sr:' + k); return v === null ? d : JSON.parse(v); } catch { return d; } };
-const set = (k, v) => { try { localStorage.setItem('sr:' + k, JSON.stringify(v)); } catch {} };
+const set = (k, v) => { try { localStorage.setItem('sr:' + k, JSON.stringify(v)); return true; } catch { return false; } };
 const dayKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const days = get('days', {}), goal = get('goal', 1000), today = days[dayKey()] || 0;
 const day = new Date(); let streak = 0;
@@ -28,16 +28,37 @@ function renderPrefs() {
     const mins = Math.max(1, Math.round(pageWords / wpm));
     $('#read-meta').textContent = `${fmt(pageWords)} words · ~${mins} min`;
   }
-  set('extMode', mode);
-  set('extWpm', wpm);
-  chrome.storage?.local?.set?.({extMode: mode, extWpm: wpm}).catch?.(() => {});
 }
 renderPrefs();
 
-$('#mode-pacer').addEventListener('click', () => { mode = 'pacer'; renderPrefs(); });
-$('#mode-rsvp').addEventListener('click', () => { mode = 'rsvp'; renderPrefs(); });
-$('#wpm-down').addEventListener('click', () => { wpm = Math.max(100, wpm - (wpm > 300 ? 50 : 20)); renderPrefs(); });
-$('#wpm-up').addEventListener('click', () => { wpm = Math.min(1500, wpm + (wpm >= 300 ? 50 : 20)); renderPrefs(); });
+async function savePrefs() {
+  const previous = {mode, wpm};
+  if (!set('extMode', mode) || !set('extWpm', wpm)) return false;
+  try {
+    if (chrome.storage?.local?.set) await chrome.storage.local.set({extMode: mode, extWpm: wpm});
+    return true;
+  } catch {
+    set('extMode', previous.mode); set('extWpm', previous.wpm);
+    return false;
+  }
+}
+async function changePrefs(apply) {
+  const previous = {mode, wpm};
+  apply();
+  const ok = await savePrefs();
+  if (!ok) {
+    mode = previous.mode; wpm = previous.wpm;
+    $('#prefs-error').textContent = t('prefsFailed');
+    $('#prefs-error').hidden = false;
+  } else {
+    $('#prefs-error').hidden = true;
+  }
+  renderPrefs();
+}
+$('#mode-pacer').addEventListener('click', () => changePrefs(() => { mode = 'pacer'; }));
+$('#mode-rsvp').addEventListener('click', () => changePrefs(() => { mode = 'rsvp'; }));
+$('#wpm-down').addEventListener('click', () => changePrefs(() => { wpm = Math.max(100, wpm - (wpm > 300 ? 50 : 20)); }));
+$('#wpm-up').addEventListener('click', () => changePrefs(() => { wpm = Math.min(1500, wpm + (wpm >= 300 ? 50 : 20)); }));
 
 const command = (await chrome.commands?.getAll?.().catch(() => []) ?? []).find(c => c.name === 'read-page');
 $('#shortcut').textContent = command?.shortcut ? t('shortcutHint').replace('{key}', command.shortcut) + ' · ' : '';

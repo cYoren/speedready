@@ -28,7 +28,7 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'dist/audit'),base=pr
   await p.evaluate(async()=>{
    const real=idb;idb=(mode,fn)=>mode==='readwrite'?Promise.reject(new Error('QuotaExceededError')):real(mode,fn);
    try{await addBooks([new File(['A readable temporary book.'],'temporary.txt')])}finally{idb=real}
-  });assert((await p.locator('#toast').innerText()).includes('could not save'));checks.push('Storage failure is visible while the book remains readable');
+  });assert((await p.locator('#s-results').innerText()).includes('could not be saved'));await p.keyboard.press('Escape');checks.push('Storage failure is visible while the book remains readable');
   await p.evaluate(async()=>{await loadBook(textToBook('Der M\u00fcller stand in der T\u00fcr der alten M\u00fchle.','Gloss','audit:gloss','de'))});
   await p.evaluate(()=>{S.gloss=true;document.body.classList.remove('plain');refreshGlosses();show(false)});
   const glossShown=await p.evaluate(()=>[...document.querySelectorAll('#page .c .g')].some(g=>g.textContent.trim()&&getComputedStyle(g).display!=='none'));

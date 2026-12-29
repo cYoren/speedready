@@ -37,5 +37,8 @@
  },
  "pdfBlocked": {
   "message": "Chrome gibt dieses PDF nicht für die Erweiterung frei. Lade es herunter und füge es unter Bücher ☰ hinzu."
+ },
+ "prefsFailed": {
+  "message": "Deine Leseeinstellungen konnten nicht gespeichert werden."
  }
 }
