@@ -4,8 +4,15 @@ const $ = s => document.querySelector(s);
 const t = key => chrome.i18n.getMessage(key) || key;
 for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
 
+const EPOCH = (() => { try { return localStorage.getItem('sr:epoch') || null; } catch { return null; } })();
 const get = (k, d) => { try { const v = localStorage.getItem('sr:' + k); return v === null ? d : JSON.parse(v); } catch { return d; } };
-const set = (k, v) => { try { localStorage.setItem('sr:' + k, JSON.stringify(v)); return true; } catch { return false; } };
+const set = (k, v) => {
+  try {
+    if (localStorage.getItem('sr:wipe') !== null || (localStorage.getItem('sr:epoch') || null) !== EPOCH) return false;
+    localStorage.setItem('sr:' + k, JSON.stringify(v));
+    return true;
+  } catch { return false; }
+};
 const dayKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const days = get('days', {}), goal = get('goal', 1000), today = days[dayKey()] || 0;
 const day = new Date(); let streak = 0;

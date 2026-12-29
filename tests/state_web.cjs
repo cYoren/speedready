@@ -21,7 +21,7 @@ function serve(){
     srv.listen(0,'127.0.0.1',()=>ok({srv,base:'http://127.0.0.1:'+srv.address().port}));
   });
 }
-const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',timeout:20000});await p.waitForFunction(()=>typeof S!=='undefined'&&S.book&&S.book.words.length>0)};
+const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',timeout:20000});await p.waitForFunction(()=>typeof S!=='undefined'&&S.book&&S.book.words.length>0,null,{polling:100})};
 (async()=>{
   const {srv,base}=await serve();
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM||undefined});
@@ -144,21 +144,25 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       assert.ok(stored.includes('de:alpha')&&stored.includes('de:beta'),JSON.stringify(stored));
       await a.evaluate(()=>setLearned('alpha',false));
       await b.evaluate(()=>setLearned('gamma',true));   // b still has alpha in memory, must not resurrect it
+      await a.waitForFunction(()=>LS.get('learned',[]).includes('de:gamma'),null,{polling:100});
       stored=await a.evaluate(()=>LS.get('learned',[]));
       assert.ok(!stored.includes('de:alpha')&&stored.includes('de:beta')&&stored.includes('de:gamma'),JSON.stringify(stored));
       // bookmarks union and removals
       await a.evaluate(()=>toggleBookmark()); // adds S.i=0
       await b.evaluate(()=>{S.i=10;S.shown=10;return toggleBookmark()});
+      await a.waitForFunction(()=>LS.get('marks:starter',[]).includes(10),null,{polling:100});
       let marks=await a.evaluate(()=>LS.get('marks:starter',[]));
       assert.ok(marks.includes(0)&&marks.includes(10),JSON.stringify(marks));
       await a.evaluate(()=>{S.i=0;S.shown=0;return toggleBookmark()}); // remove 0
       await b.evaluate(()=>{S.i=30;S.shown=30;return toggleBookmark()}); // add 3
+      await a.waitForFunction(()=>LS.get('marks:starter',[]).includes(30),null,{polling:100});
       marks=await a.evaluate(()=>LS.get('marks:starter',[]));
       assert.ok(!marks.includes(0)&&marks.includes(10)&&marks.includes(30),JSON.stringify(marks));
       // days once
       await a.evaluate(()=>{S.readNow=100});
       await b.evaluate(()=>{S.readNow=200});
       await Promise.all([a.evaluate(()=>countRead()),b.evaluate(()=>countRead())]);
+      await a.waitForFunction(()=>Object.values(LS.get('days',{})).reduce((x,y)=>x+y,0)===300,null,{polling:100});
       const days=await a.evaluate(()=>LS.get('days',{}));
       assert.equal(Object.values(days).reduce((x,y)=>x+y,0),300,JSON.stringify(days));
       // per-book prefs merge fields across tabs instead of overwriting the other tab's pace
@@ -171,7 +175,8 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       // newest position wins even if an older tab saves last
       await b.evaluate(()=>{S.i=4;S.shown=0;S.posAt=Date.now()+5000;return save()});
       await a.evaluate(()=>{S.i=1;S.shown=0;S.posAt=Date.now();return save()});
-      assert.equal(await a.evaluate(()=>LS.get('pos:starter',0)),4);
+      await a.waitForFunction(()=>LS.get('pos:starter',0)===4,null,{polling:100});
+      assert.equal(await b.evaluate(()=>LS.get('pos:starter',0)),4);
       checks.push('two tabs merge sets/lists, newest position wins, days count once');
       await ctx.close();
     }
@@ -236,6 +241,7 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
     {
       const {ctx,p,errors}=await fresh();
       await p.evaluate(async()=>{
+        window.__removedExt=[];window.chrome={storage:{local:{remove:async keys=>{window.__removedExt.push(...keys);sessionStorage.setItem('removedExt',JSON.stringify(window.__removedExt))}}}};
         localStorage.setItem('sr:analytics','false');localStorage.setItem('sr:anon','anon-1');
         localStorage.setItem('sr:backup:learned:1','raw');localStorage.setItem('sr:goal','2500');
         await saveBook(textToBook('Book to wipe','Wipe book','f:wipe.txt:9'));
@@ -375,6 +381,12 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       await p.waitForFunction(()=>document.getElementById('prefs-error').hidden);
       assert.notEqual(await p.locator('#wpm-val').textContent(),initial);
       assert.ok(await p.evaluate(()=>window.__chromeWrites)>0,'successful change saves both places');
+      // a wipe/epoch change in another tab stops the open popup from writing old prefs
+      const cur=await p.locator('#wpm-val').textContent();
+      await p.evaluate(()=>localStorage.setItem('sr:epoch','changed-elsewhere'));
+      await p.locator('#wpm-up').click();
+      await p.waitForFunction(()=>!document.getElementById('prefs-error').hidden);
+      assert.equal(await p.locator('#wpm-val').textContent(),cur);
       assert.deepEqual(errors,[]);
       checks.push('popup preferences write nothing on open and roll back failed saves');
       await ctx.close();
@@ -472,6 +484,101 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       assert.deepEqual(errors,[]);
       checks.push('stale tab epoch cannot write deleted data back');
       await ctx.close();
+    }
+    // 13. Idle tab at an old/fresh timestamp cannot overwrite a newer reading position.
+    {
+      const {ctx}=await fresh();
+      const a=await ctx.newPage(),b=await ctx.newPage();
+      for(const p of [a,b]){await p.goto(base);await waitBoot(p)}
+      await a.evaluate(()=>{S.i=50;S.shown=0;show(false);return save()});
+      await a.waitForFunction(()=>LS.get('pos:starter',0)===50,null,{polling:100});
+      await b.evaluate(()=>save());
+      await a.waitForTimeout(200);
+      assert.equal(await a.evaluate(()=>LS.get('pos:starter',0)),50,'idle tab must not clobber newer position');
+      await ctx.close();
+      checks.push('idle tab cannot overwrite a newer reading position');
+    }
+    // 14. Days are not lost when the page unloads while the Web Lock is held elsewhere.
+    {
+      const {ctx}=await fresh();
+      const holder=await ctx.newPage();await holder.goto(base);await waitBoot(holder);
+      await holder.evaluate(()=>{window.__release=null;window.__held=new Promise(r=>{navigator.locks.request('speedready-state',()=>new Promise(rel=>{window.__release=rel;r()}))})});
+      await holder.waitForFunction(()=>window.__release!==null,null,{polling:50});
+      const victim=await ctx.newPage();await victim.goto(base);await waitBoot(victim);
+      await victim.evaluate(()=>{S.readNow=888;countRead()});
+      await victim.waitForTimeout(100);
+      await victim.close();
+      await holder.evaluate(()=>{window.__release&&window.__release()});
+      const check=await ctx.newPage();await check.goto(base);await waitBoot(check);
+      await check.waitForFunction(()=>Object.values(LS.get('days',{})).reduce((x,y)=>x+y,0)===888,null,{polling:100});
+      assert.equal(await check.evaluate(()=>Object.values(LS.get('days',{})).reduce((x,y)=>x+y,0)),888);
+      await ctx.close();
+      checks.push('reading days survive unload while the state lock waits');
+    }
+    // 15. Old removal tombstones prune silently and damage labels for removals name words.
+    {
+      const {ctx,p,errors}=await fresh();
+      const r=await p.evaluate(()=>{
+        const old=Date.now()-40*864e5;
+        localStorage.setItem('sr:removed:vocab',JSON.stringify({'de:x>pt':old}));
+        const out=LS.get('removed:vocab',{});
+        return {out,backups:Object.keys(localStorage).filter(k=>k.startsWith('sr:backup:')).length,notice:document.querySelector('#notice').classList.contains('on')};
+      });
+      assert.deepEqual(r.out,{});assert.equal(r.backups,0);assert.equal(r.notice,false);
+      await p.evaluate(()=>localStorage.setItem('sr:removed:vocab','"broken"'));
+      await p.evaluate(()=>LS.get('removed:vocab',{}));
+      await p.waitForFunction(()=>document.querySelector('#notice').classList.contains('on'),null,{polling:100});
+      assert.ok(/words/.test(await p.locator('#notice-text').textContent()));
+      assert.deepEqual(errors,[]);
+      await ctx.close();
+      checks.push('expired tombstones prune silently and removal damage is named');
+    }
+    // 16. Cross-tab migration is serialized; temporary books do not persist prefs.
+    {
+      const {ctx,p,errors}=await fresh();
+      const id=await p.evaluate(async()=>{
+        const book=textToBook('One two three four five six seven.','Twin book','f:twin.txt:32');
+        book.old2new=[0,1,1,3,4,5,5,6];
+        await saveBook(book);
+        LS.set('pos:'+book.id,2);LS.set('marks:'+book.id,[2]);
+        return book.id;
+      });
+      const b=await ctx.newPage();await b.goto(base);await waitBoot(b);
+      await Promise.all([
+        p.evaluate(async id=>{const bk=await libraryBook(id);await loadBook(bk)},id),
+        b.evaluate(async id=>{const bk=await libraryBook(id);await loadBook(bk)},id),
+      ]);
+      const after=await p.evaluate(id=>({pos:LS.get('pos:'+id),marks:LS.get('marks:'+id),clean:LS.get('clean:'+id,false)}),id);
+      assert.equal(after.pos,1);assert.deepEqual(after.marks,[1]);assert.equal(after.clean,true);
+      const temp=await p.evaluate(async()=>{
+        const t=textToBook('Temporary book text here.','Temp','ext:ephemeral');
+        t.temporary=true;await loadBook(t,0);S.wpm=444;await saveBookPrefs();
+        return {stored:localStorage.getItem('sr:prefs:ext:ephemeral'),state:LS.get('prefs:ext:ephemeral',null)};
+      });
+      assert.equal(temp.stored,null,'temporary book does not persist prefs');
+      assert.deepEqual(errors,[]);
+      await ctx.close();
+      checks.push('cross-tab migration runs once and temporary books keep prefs in memory');
+    }
+    // 17. Partial delete marker failure cleans the marker and leaves the app writable.
+    {
+      const {ctx,p,errors}=await fresh();
+      await p.evaluate(()=>{
+        window.__realSet=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(k,v){
+          if(k==='sr:epoch')throw new Error('quota');
+          return window.__realSet.call(this,k,v);
+        };
+      });
+      await p.locator('#b-settings').click();await p.locator('#b-delete-all').click();await p.locator('#da-confirm').click();
+      await p.waitForFunction(()=>document.querySelector('#notice').classList.contains('on'));
+      const st=await p.evaluate(()=>({wipe:localStorage.getItem('sr:wipe'),epoch:localStorage.getItem('sr:epoch'),wiping:S.wiping,learned:localStorage.getItem('sr:learned')}));
+      assert.equal(st.wipe,null);assert.equal(st.epoch,null);assert.equal(st.wiping,false);
+      await p.evaluate(()=>{Storage.prototype.setItem=window.__realSet});
+      assert.equal(await p.evaluate(()=>LS.set('learned',['de:still'])),true);
+      assert.deepEqual(errors,[]);
+      await ctx.close();
+      checks.push('failed wipe marker cleans up and keeps storage writable');
     }
     console.log(JSON.stringify({checks},null,2));
   }finally{await browser.close();srv.close()}

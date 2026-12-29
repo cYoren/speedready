@@ -807,8 +807,8 @@ var SR_READY=false;
 const LS=(()=>{
   const pending=new Map(), damaged=new Map(), rawKey=k=>'sr:'+k;
   const labelOf=k=>k.startsWith('pos:')?'what_position':k.startsWith('marks:')?'what_bookmarks':
-    k==='learned'||k==='unknown'||k==='vocab'?'what_words':k==='days'?'what_days':
-    k==='library'?'what_library':k==='lastBook'?'what_book':'what_settings';
+    k==='learned'||k==='unknown'||k==='vocab'||k.startsWith('removed:vocab')||k.startsWith('removed:learned')||k.startsWith('removed:unknown')?'what_words':k==='days'?'what_days':
+    k==='library'||k.startsWith('removed:library')?'what_library':k==='lastBook'?'what_book':'what_settings';
   const clean=(k,v,d)=>{
     if(Array.isArray(d)){
       if(!Array.isArray(v))return null;
@@ -850,6 +850,7 @@ const LS=(()=>{
     return v;
   };
   const quarantine=(k,raw,d,salvage=false)=>{
+    if(!writesAllowed())return d;
     const entry=damaged.get(k)||{label:labelOf(k),backed:true};
     let ok=false;
     try{
@@ -874,16 +875,22 @@ const LS=(()=>{
       let raw;try{raw=localStorage.getItem(rawKey(k))}catch{return d}
       if(raw===null)return d;
       let v;try{v=JSON.parse(raw)}catch{return quarantine(k,raw,d)}
+      if(k.startsWith('removed:')){
+        if(!v||typeof v!=='object'||Array.isArray(v))return quarantine(k,raw,d);
+        const out={},now=Date.now();let invalid=false;
+        for(const [id,at] of Object.entries(v)){
+          if(typeof at==='number'&&Number.isFinite(at)){if(k==='removed:library'||now-at<30*864e5)out[id]=at}
+          else invalid=true;
+        }
+        return invalid?quarantine(k,raw,out,true):out;   // aging tombstones prune silently, not as damage
+      }
       const out=clean(k,v,d);
       if(out===null)return quarantine(k,raw,d);
       if(JSON.stringify(out)!==JSON.stringify(v)){const r=quarantine(k,raw,out,true);return r}
       return out;
     },
     set(k,v){
-      if(k!=='wipe'){try{
-        if(localStorage.getItem('sr:wipe')!==null)return false;
-        if((localStorage.getItem('sr:epoch')||null)!==PAGE_EPOCH)return false;
-      }catch{return false}}
+      if(k!=='wipe'&&!writesAllowed())return false;
       if(pending.has(k)){
         const raw=pending.get(k);
         try{
@@ -895,10 +902,7 @@ const LS=(()=>{
       try{localStorage.setItem(rawKey(k),JSON.stringify(v));return true}catch{return false}
     },
     remove(k){
-      if(k!=='wipe'){try{
-        if(localStorage.getItem('sr:wipe')!==null)return false;
-        if((localStorage.getItem('sr:epoch')||null)!==PAGE_EPOCH)return false;
-      }catch{return false}}
+      if(k!=='wipe'&&!writesAllowed())return false;
       try{localStorage.removeItem(rawKey(k));return true}catch{return false}
     },
     labelOf
@@ -913,6 +917,9 @@ function clearLocalExceptAnalytics(){
 }
 if(hasWipe())clearLocalExceptAnalytics();   // an interrupted "Delete everything" finishes before anything loads
 const PAGE_EPOCH=(()=>{try{return localStorage.getItem('sr:epoch')||null}catch{return null}})();
+function writesAllowed(){
+  try{return localStorage.getItem('sr:wipe')===null&&(localStorage.getItem('sr:epoch')||null)===PAGE_EPOCH}catch{return false}
+}
 async function withStateLock(fn){
   if(navigator.locks&&navigator.locks.request)return navigator.locks.request('speedready-state',fn);
   return fn();
@@ -949,7 +956,7 @@ function mergeListLocked(k,idOf,add=[],removeIds=[]){
   if(!okSet)return {ok:false,merged:stored};
   const okRem=LS.set('removed:'+k,rem);
   if(!okRem){   // roll the list back so memory and storage stay on the same side
-    try{if(rawSet===null)localStorage.removeItem('sr:'+k);else localStorage.setItem('sr:'+k,rawSet)}catch{}
+    if(writesAllowed())try{if(rawSet===null)localStorage.removeItem('sr:'+k);else localStorage.setItem('sr:'+k,rawSet)}catch{}
     return {ok:false,merged:stored};
   }
   return {ok:true,merged};
@@ -1204,7 +1211,7 @@ function show(scroll=true){
   const readerHadFocus=page.contains(document.activeElement);
   if(S.mode!=='rsvp'&&(S.i<S.pageA||S.i>=S.pageB))renderPage(S.i);
   if(S.playing&&S.i>S.shown&&S.i-S.shown<50){const moved=S.i-S.shown;S.readNow=(S.readNow||0)+moved;session&&(session.words+=moved)}   // only words read while it runs, not jumps
-  if(S.i!==S.shown&&S.shown>=0)S.posAt=Date.now();
+  if(S.i!==S.shown&&S.shown>=0)S.posAt=Math.max(Date.now(),(S.posAt||0)+1);
   S.shown=S.i;
   if(S.mode==='rsvp')drawRsvp();else{highlight(S.i,scroll);if(readerHadFocus)S.cells[S.i-S.pageA]?.focus({preventScroll:true})}updateHeader();updateStar();saveSoon()}
 
@@ -1253,7 +1260,7 @@ function play(){
 function pause(){
   S.playing=false; clearTimeout(S.timer); S.timer=null; Awake.pause();
   stopSpeech();
-  $('#play').textContent=T('resume'); save(); sessionEnd();
+  $('#play').textContent=T('resume'); const done=save(); sessionEnd(); return done;
 }
 const toggle=()=>S.playing?pause():play();
 
@@ -1538,11 +1545,15 @@ const prefsSnapshot=()=>({wpm:S.wpm,mode:S.mode,gloss:S.gloss,tts:S.tts});
 function writePositionNow(){
   if(!S.book||S.book.temporary)return true;
   const k=bookKey(),at=LS.get(k+':at',0);
-  if(S.posAt&&S.posAt<at)return true;   // another tab has a newer place in this book
-  return LS.set(k,S.i)&&LS.set(k+':at',S.posAt||Date.now());
+  if((S.posAt||0)<at)return true;   // another tab has a newer place in this book
+  const stamp=Math.max(S.posAt||0,at,Date.now());
+  if(!LS.set(k,S.i))return false;
+  if(!LS.set(k+':at',stamp))return false;
+  S.posAt=stamp;
+  return true;
 }
 function writePrefsNow(){
-  if(!S.book)return true;
+  if(!S.book||S.book.temporary)return true;
   const stored=LS.get(prefsKey(),{})||{},storedAt=stored.at||{},snap=prefsSnapshot();
   const out={},at={},commit=[];
   for(const f of prefsFields){
@@ -1556,7 +1567,7 @@ function writePrefsNow(){
   return true;
 }
 async function saveBookPrefs(){
-  if(!S.book)return true;
+  if(!S.book||S.book.temporary)return true;
   const ok=await withStateLock(()=>writePrefsNow());
   if(!ok)notSaved(T('what_settings'),()=>saveBookPrefs());
   return ok;
@@ -1592,15 +1603,21 @@ async function flushDays(){
   if(!S.readNow){updateDayCounters();return true}
   if(daysBusy)return daysBusy;
   const run=(async()=>{
-    while(S.readNow){
-      const delta=S.readNow;S.readNow=0;
+    while(true){
       const res=await withStateLock(()=>{
+        const delta=S.readNow;if(!delta)return {ok:true,d:{},delta:0};
+        S.readNow=0;
         const d=LS.get('days',{}),k=dayKey(),before=d[k]||0;d[k]=before+delta;
-        return {ok:LS.set('days',d),d,before,k};
+        const ok=LS.set('days',d);
+        if(!ok)S.readNow+=delta;
+        return {ok,d,before,k,delta};
       });
-      if(!res.ok){S.readNow+=delta;notSaved(T('what_days'),()=>flushDays());updateDayCounters();return false}
-      updateDayCounters(res.d);
-      if(res.before<goal()&&res.d[res.k]>=goal())toast(T('goal_done').replace('{n}',streakFrom(res.d)));
+      if(!res.ok){notSaved(T('what_days'),()=>flushDays());updateDayCounters();return false}
+      if(res.delta){
+        updateDayCounters(res.d);
+        if(res.before<goal()&&res.d[res.k]>=goal())toast(T('goal_done').replace('{n}',streakFrom(res.d)));
+      }
+      if(!S.readNow)break;
     }
     updateDayCounters();return true;
   })();
@@ -1639,21 +1656,28 @@ function sessionEnd(){
 
 //////////////////// loading books ////////////////////
 async function migrateOldBook(book){
-  if(book.temporary||!book.old2new||LS.get('clean:'+book.id,false))return true;
-  const migKey='migrating:'+book.id,saved=LS.get(migKey,null);
-  let posRaw,marksRaw;
-  if(saved&&typeof saved==='object'&&!Array.isArray(saved)&&'pos' in saved&&Array.isArray(saved.marks)){
-    posRaw=saved.pos;marksRaw=saved.marks;
-  }else{
-    posRaw=LS.get(bookKey(),null);marksRaw=LS.get(marksKey(),[]);
-    if(!LS.set(migKey,{pos:posRaw,marks:marksRaw})){notSaved(T('what_book'),()=>migrateOldBook(book));return false}
-  }
-  const m=TextClean.remap.bind(null,book.old2new,book.words.length);
-  book._migPos=posRaw===null?null:m(posRaw);book._migMarks=marksRaw.map(m);
-  const okPos=posRaw===null||LS.set(bookKey(),book._migPos);
-  const okMarks=LS.set(marksKey(),book._migMarks);
-  const okClean=okPos&&okMarks&&LS.set('clean:'+book.id,true);
-  if(okClean){LS.remove(migKey);delete book._migPos;delete book._migMarks;return true}
+  if(book.temporary||!book.old2new)return true;
+  const res=await withStateLock(()=>{
+    if(LS.get('clean:'+book.id,false))return {ok:true};
+    const migKey='migrating:'+book.id,saved=LS.get(migKey,null);
+    let posRaw,marksRaw;
+    if(saved&&typeof saved==='object'&&!Array.isArray(saved)&&'pos' in saved&&Array.isArray(saved.marks)){
+      posRaw=saved.pos;marksRaw=saved.marks;
+    }else{
+      posRaw=LS.get(bookKey(),null);marksRaw=LS.get(marksKey(),[]);
+      if(!LS.set(migKey,{pos:posRaw,marks:marksRaw}))return {ok:false};
+    }
+    const m=TextClean.remap.bind(null,book.old2new,book.words.length);
+    const migPos=posRaw===null?null:m(posRaw),migMarks=marksRaw.map(m);
+    const okPos=posRaw===null||LS.set(bookKey(),migPos);
+    const okMarks=LS.set(marksKey(),migMarks);
+    const okClean=okPos&&okMarks&&LS.set('clean:'+book.id,true);
+    if(okClean){LS.remove(migKey);return {ok:true,migPos,migMarks}}
+    return {ok:false,migPos,migMarks};
+  });
+  if(res.ok){delete book._migPos;delete book._migMarks;return true}
+  if(res.migPos!==undefined)book._migPos=res.migPos;
+  if(res.migMarks)book._migMarks=res.migMarks;
   notSaved(T('what_book'),async()=>{
     const ok=await migrateOldBook(book);
     if(ok&&S.book===book){loadMarks();buildMarks();show(false)}
@@ -1663,7 +1687,7 @@ async function migrateOldBook(book){
 }
 async function loadBook(book,startAt){
   if(!book?.words?.length)throw new Error(T('no_text_file'));
-  pause();
+  await pause();
   const samePage=book.temporary&&book===S.book;
   if(S.book?.temporary&&!samePage)$('#sr-save')?.remove();
   S.book=book;
@@ -1671,9 +1695,16 @@ async function loadBook(book,startAt){
   page.classList.toggle('cjk',/^(zh|ja|th|lo|km|my)$/.test(book.lang));
   $('#rsvp').dir=page.dir;
   const migOk=await migrateOldBook(book);   // positions saved before cleanup index the raw words: move once, idempotently
-  const position=startAt??(book.temporary?0:!migOk&&book._migPos!==undefined&&book._migPos!==null?book._migPos:LS.get(bookKey(),book.old2new&&migOk?TextClean.start(book.chapters,book.words.length):0));
+  let position=startAt;
+  if(position==null){
+    if(book.temporary)position=0;
+    else if(!migOk&&book._migPos!==undefined)position=book._migPos===null?TextClean.start(book.chapters,book.words.length):book._migPos;
+    else position=LS.get(bookKey(),book.old2new&&migOk?TextClean.start(book.chapters,book.words.length):0);
+  }
   S.i=Math.max(0,Math.min(Number.isFinite(position)?Math.trunc(position):0,book.words.length-1));
-  S.shown=S.i;S.posAt=startAt!=null?Date.now():(book.temporary?Date.now():LS.get(bookKey()+':at',0));
+  S.shown=S.i;
+  if(book.temporary)S.posAt=Date.now();
+  else{const storedAt=LS.get(bookKey()+':at',0);S.posAt=startAt!=null?Date.now():(storedAt||Date.now())}
   computeGenders();useDictFor(book);
   const pr=book.temporary?null:LS.get(prefsKey(),null); // each book keeps its own pace and mode
   S.prefs={};
@@ -1748,6 +1779,16 @@ async function fetchJSON(url,onProgress){
   for(;;){const{done,value}=await reader.read(); if(done)break; chunks.push(value); got+=value.length; onProgress?.(got/total)}
   return unpack(await new Blob(chunks).arrayBuffer());   // plain JSON, or gzip (the extension ships its dictionary gzipped)
 }
+async function migrateLegacyWords(key,src){
+  const set=key==='learned'?S.learned:S.unknown;
+  const old=[...set].filter(x=>!x.includes(':'));
+  if(!old.length||!src)return true;
+  const mapped=old.map(x=>src+':'+x);
+  const res=await updateList(key,x=>x,mapped,old);
+  if(!res.ok){notSaved(T('what_words'),()=>migrateLegacyWords(key,src));return false}
+  if(key==='learned')S.learned=new Set(res.merged);else S.unknown=new Set(res.merged);
+  return true;
+}
 async function boot(){
   if(S.booting)return false;
   S.booting=true;
@@ -1768,15 +1809,15 @@ async function boot(){
     if(hasWipe())await finishWipe();
     S.bundle=await fetchJSON('bundle.json');
     S.dict=S.bundled=await fetchJSON(S.bundle.dict,p=>$('#pct').textContent=Math.round(p*100)+'%').catch(()=>({src:'',tgt:'',o:{},f:{},g:{}}));
-    for(const[set,key]of[[S.learned,'learned'],[S.unknown,'unknown']]){   // words saved before 1.0.6 were all learned in the bundled language
-      const old=[...set].filter(x=>!x.includes(':'));if(!old.length||!S.bundled.src)continue;
-      old.forEach(x=>{set.delete(x);set.add(S.bundled.src+':'+x)});if(!LS.set(key,[...set]))notSaved(T('what_words'),()=>LS.set(key,[...set]));
-    }
+    await migrateLegacyWords('learned',S.bundled?.src);   // words saved before 1.0.6 were all learned in the bundled language
+    await migrateLegacyWords('unknown',S.bundled?.src);
+    $('#n-learned').textContent=S.learned.size;$('#n-unknown').textContent=S.unknown.size;
     if(!S.native||!S.bundle.languages[S.native])S.native=S.bundle.languages[S.ui]?S.ui:(S.bundled.tgt||'en');   // first run: the interface language
     await loadReadingLanguages();
     buildNativeList();
     $('#splash-msg').textContent=T('opening');
-    const recovered=await sweepLibrary();
+    const sweep=await sweepLibrary();
+    const recovered=sweep.recovered;
     const last=LS.get('lastBook','starter');   // your own book, where you left it
     await loadBook(last&&last!=='starter'&&await libraryBook(last)||await starterBook());
     pickVoice();
@@ -1883,12 +1924,12 @@ $('#rate-up').onclick=()=>{setRate(S.rate+.1);warmUpSpeech();speakText(S.book?.w
 $('#rate-down').onclick=()=>{setRate(S.rate-.1);warmUpSpeech();speakText(S.book?.words.slice(S.i,S.i+12).join(' ')||T('start'))};
 $('#size-up').onclick=()=>{S.size=Math.min(30,S.size+1);saveSetting('size',S.size);applySize()};
 $('#size-down').onclick=()=>{S.size=Math.max(13,S.size-1);saveSetting('size',S.size);applySize()};
-$('#b-forget').onclick=async()=>{if(confirm(T('forget_confirm'))){
-  const prev=new Set(S.learned);S.learned.clear();applyLearnedView();
-  const res=await updateList('learned',x=>x,[],[...prev]);
-  if(!res.ok){S.learned=prev;applyLearnedView();notSaved(T('what_words'),()=>{S.learned.clear();return updateList('learned',x=>x,[],[...prev]).then(r=>{if(r.ok){S.learned=new Set(r.merged);applyLearnedView()}return r.ok})})}
-  else{S.learned=new Set(res.merged);applyLearnedView()}
-}};
+async function forgetLearned(ids){
+  const res=await updateList('learned',x=>x,[],ids);
+  if(!res.ok){notSaved(T('what_words'),()=>forgetLearned(ids));return false}
+  S.learned=new Set(res.merged);applyLearnedView();return true;
+}
+$('#b-forget').onclick=async()=>{if(confirm(T('forget_confirm')))await forgetLearned([...S.learned])};
 $('#b-delete-all').onclick=()=>{$('#da-export').disabled=!S.vocab.length;openSheet('#s-delete-all')};
 $('#da-cancel').onclick=closeSheets;
 $('#da-export').onclick=exportAnki;
@@ -2008,10 +2049,10 @@ const libraryBook=id=>idb('readonly',s=>s.get('book:'+id)).catch(()=>null);
 async function hashText(text){
   try{
     const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
-    return [...new Uint8Array(buf)].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('');
-  }catch{
+    return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  }catch{   // no WebCrypto (old shell): a non-cryptographic fallback, still compared over the whole text
     let h1=0,h2=0;for(let i=0;i<text.length;i++){const c=text.charCodeAt(i);h1=Math.imul(h1,31)+c|0;h2=Math.imul(h2,131)+c|0}
-    return (h1>>>0).toString(36)+(h2>>>0).toString(36);
+    return 'fallback-'+(h1>>>0).toString(36)+(h2>>>0).toString(36);
   }
 }
 async function saveBook(book){
@@ -2116,27 +2157,37 @@ function buildLibrary(){
     box.appendChild(row);
   }
 }
-async function sweepLibrary(){
-  let keys;try{keys=await idb('readonly',s=>s.getAllKeys())}catch{return 0}
+async function notifySweepFailure(){
+  showNotice(T('not_saved').replace('{what}',T('what_library')),[
+    {label:T('try_again'),primary:true,fn:async()=>{
+      const r=await sweepLibrary(false);
+      if(r.failed){notifySweepFailure();return false}
+      if(r.recovered)showNotice(T('recovered_books').replace('{n}',r.recovered),[{label:T('close')}]);
+      return true;
+    }},{label:T('close')}]);
+}
+async function sweepLibrary(notify=true){
+  let keys;try{keys=await idb('readonly',s=>s.getAllKeys())}catch{return {recovered:0,failed:true}}
   const bookKeys=(keys||[]).filter(k=>typeof k==='string'&&k.startsWith('book:'));
-  if(!bookKeys.length)return 0;
+  if(!bookKeys.length)return {recovered:0,failed:false};
   const known=new Set(lib().map(b=>b.id)),removed=LS.get('removed:library',{})||{};
-  let recovered=0;
+  let recovered=0,failed=false;
   for(const key of bookKeys){
     const id=key.slice(5);
     if(known.has(id))continue;
     const tomb=removed[id];
     if(tomb){   // the reader deleted this book: finish the cleanup instead of bringing it back
-      await idb('readwrite',s=>s.delete(key)).catch(()=>{});
+      try{await idb('readwrite',s=>s.delete(key))}catch{failed=true}
       continue;
     }
     const book=await idb('readonly',s=>s.get(key)).catch(()=>null);
     if(!book||!Array.isArray(book.words)||!book.words.length)continue;
     const entry={id,title:book.title||id,lang:book.lang||'',n:book.words.length,fp:await hashText(book.words.join(' ')),recovered:true};
     const res=await updateList('library',b=>b.id,[entry],[]);
-    if(res.ok){known.add(id);recovered++}
+    if(res.ok){known.add(id);recovered++}else failed=true;
   }
-  return recovered;
+  if(failed&&notify)notifySweepFailure();
+  return {recovered,failed};
 }
 // The list a folder scan found ([{name,size,uri|file}]): the reader ticks what goes into the library
 window.booksFound=function(list){
@@ -2170,7 +2221,7 @@ function renderImportResults(){
           const book=r.book;delete book.temporary;
           await saveBook(book);
           r.status='added';r.book=null;lastImportResults[idx]=r;
-          if(S.book===book){LS.set('lastBook',book.id)}
+          if(S.book===book&&!LS.set('lastBook',book.id))notSaved(T('what_book'),()=>LS.set('lastBook',book.id));
           renderImportResults();buildLibrary();
         }catch{
           r.book.temporary=true;retry.disabled=false;
@@ -2216,13 +2267,18 @@ async function addBooks(files){
 async function finishWipe(){
   if(!clearLocalExceptAnalytics())throw new Error('storage');
   await idb('readwrite',s=>s.clear());
+  try{if(typeof chrome!=='undefined'&&chrome.storage?.local?.remove)await chrome.storage.local.remove(['extMode','extWpm'])}catch{throw new Error('storage')}
   try{localStorage.removeItem('sr:wipe')}catch{throw new Error('storage')}
 }
 async function deleteEverything(){
   S.wiping=true;clearTimeout(saveTimer);clearTimeout(S.timer);clearInterval(keepAlive);try{speechSynthesis&&speechSynthesis.cancel()}catch{}
   const nextEpoch=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
-  try{localStorage.setItem('sr:wipe','1');localStorage.setItem('sr:epoch',nextEpoch)}
+  try{localStorage.setItem('sr:epoch',nextEpoch);localStorage.setItem('sr:wipe','1')}
   catch(e){
+    try{
+      localStorage.removeItem('sr:wipe');
+      if(PAGE_EPOCH===null)localStorage.removeItem('sr:epoch');else localStorage.setItem('sr:epoch',PAGE_EPOCH);
+    }catch{}
     S.wiping=false;
     showNotice(T('not_saved').replace('{what}',T('delete_all')),[{label:T('try_again'),primary:true,fn:deleteEverything},{label:T('close')}]);
     return false;
