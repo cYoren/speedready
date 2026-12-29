@@ -96,8 +96,11 @@ class CoreTests(unittest.TestCase):
         bundle=json.loads((web/'bundle.json').read_text())
         for key in ('dict','starter'):
             self.assertTrue((web/bundle[key]).exists(),f'bundle.json {key}={bundle[key]!r} is missing from web/')
-        d=json.loads((web/bundle['dict']).read_text())
-        self.assertEqual(bundle['dict'],f"dict-{d['src']}-{d['tgt']}.json")   # the dict agrees with its own name
+        import gzip
+        raw=(web/bundle['dict']).read_bytes()
+        self.assertEqual(raw[:2],b'\x1f\x8b','the bundled dictionary must be shipped gzipped')
+        d=json.loads(gzip.decompress(raw))
+        self.assertEqual(bundle['dict'],f"dict-{d['src']}-{d['tgt']}.json.gz")   # the dict agrees with its own name
         for name in ('index.html','sw.js'):
             text=(web/name).read_text()
             for bad in ('dict-de-pt','starter-de',"'de'",'"de"','de-DE'):

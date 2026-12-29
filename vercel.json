@@ -6,7 +6,7 @@
   "installCommand": null,
   "headers": [
     {
-      "source": "/(dict-.*\\.json|starter-.*\\.json)",
+      "source": "/(dict-.*\\.json(?:\\.gz)?|starter-.*\\.json)",
       "headers": [
         {
           "key": "Cache-Control",

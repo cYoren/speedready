@@ -350,6 +350,7 @@ body:has(.sheet.on) #toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))
 <script src="epub.js"></script>
 <script src="catalog.js"></script>
 <script src="posthog.js"></script>
+<script src="wakelock.js"></script>
 <script>
 //////////////////// language ////////////////////
 // The interface language. Written English, translated at runtime; the reader picks on
@@ -730,6 +731,7 @@ function applyLang(){
 //////////////////// state ////////////////////
 const LS={get:(k,d)=>{try{const v=localStorage.getItem('sr:'+k);return v===null?d:JSON.parse(v)}catch{return d}},
           set:(k,v)=>{try{localStorage.setItem('sr:'+k,JSON.stringify(v));return true}catch{return false}}};
+const Awake=WakeLock.create();Awake.bind();   // screen wake lock for playback and static reading
 const S={dict:null,bundle:null,book:null,i:0,timer:null,playing:false,cells:[],pageA:0,pageB:0,
          ui:LS.get('ui',null),mode:'pacer',
          unknown:new Set(LS.get('unknown',[])),vocab:LS.get('vocab',[]),bookmarks:[],
@@ -978,11 +980,11 @@ function step(){
 }
 function play(){
   if(S.playing||!S.book?.words.length)return;
-  S.playing=true; $('#play').textContent=T('pause');sessionStart();
+  S.playing=true; $('#play').textContent=T('pause');sessionStart(); Awake.play();
   if(S.tts){speakFrom(S.i)} else {show();S.timer=setTimeout(step,delay(S.i))}
 }
 function pause(){
-  S.playing=false; clearTimeout(S.timer); S.timer=null;
+  S.playing=false; clearTimeout(S.timer); S.timer=null; Awake.pause();
   stopSpeech();
   $('#play').textContent=T('resume'); save(); sessionEnd();
 }
@@ -1197,6 +1199,7 @@ let sheetReturnFocus=null;
 const sheetBackground=()=>document.querySelectorAll('header,main,footer,#rsvp');
 function openSheet(sel){
   pause();
+  if(sel==='#s-library')Awake.read(false);   // browsing the library is not reading: release the screen
   if(!document.querySelector('.sheet.on'))sheetReturnFocus=document.activeElement;
   document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('on'));
   const sheet=$(sel);sheet.classList.add('on');
@@ -1208,6 +1211,7 @@ function closeSheets(){
   document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('on'));
   sheetBackground().forEach(e=>e.inert=false);
   if(wasOpen)(sheetReturnFocus?.isConnected?sheetReturnFocus:$('#b-library')).focus({preventScroll:true});
+  if(wasOpen&&S.book){Awake.read(true);Awake.activity()}   // back to the open book: reading can hold the screen again
 }
 document.querySelectorAll('.sheet').forEach((sheet,i)=>{
   sheet.setAttribute('role','dialog');sheet.setAttribute('aria-modal','true');
@@ -1255,7 +1259,7 @@ function countRead(){
   $('#n-streak').textContent=fmt(streak());
 }
 function saveSoon(){clearTimeout(saveTimer);saveTimer=setTimeout(save,700)}
-addEventListener('pagehide',()=>{save();sessionEnd()}); addEventListener('blur',save);   // closing the tab still closes the session
+addEventListener('pagehide',()=>{save();sessionEnd()}); addEventListener('blur',save);   // closing the tab still closes the session (the wake lock releases on pagehide itself)
 document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();save()}});
 
 //////////////////// usage analytics ////////////////////
@@ -1301,6 +1305,8 @@ async function loadBook(book,startAt){
   else if(!samePage)S.bookmarks=[];
   renderPage(S.i); setMode(samePage?S.mode:pr?.mode||'pacer'); buildChapters(); buildMarks(); buildLibrary();
   if(!book.temporary)LS.set('lastBook',book.id);
+  Awake.read(true);Awake.activity();   // a book is open: keep awake while reading, until idle timeout
+  if(document.querySelector('#s-library.on'))Awake.read(false);   // removing a book while the library sheet is open stays a library view
   requestAnimationFrame(()=>{const c=S.cells[S.i-S.pageA];if(c)c.scrollIntoView({block:'center'})});
 }
 function buildChapters(){
@@ -1350,7 +1356,10 @@ async function pdfToBook(file){
   return book;
 }
 async function fetchJSON(url,onProgress){
-  const res=await fetch(url); if(!res.ok)throw new Error(url+' '+res.status);
+  let res=await fetch(url);
+  // Android's packager unpacks .json.gz assets into .json; a missing file is 404 on both shells (0 for local schemes)
+  if(!res.ok&&url.endsWith('.gz')&&(res.status===404||res.status===0))res=await fetch(url.slice(0,-3));
+  if(!res.ok)throw new Error(url+' '+res.status);
   const total=+res.headers.get('content-length')||0;
   if(!res.body||!total)return unpack(await res.arrayBuffer());
   const reader=res.body.getReader(); const chunks=[]; let got=0;
@@ -1399,8 +1408,9 @@ function applySize(){page.style.setProperty('--size',S.size+'px')}
 
 //////////////////// events ////////////////////
 $('#play').onclick=()=>{warmUpSpeech();toggle()};
-$('#b-back').onclick=()=>{const was=S.playing;pause();S.i=sentStart(Math.max(0,S.i-1));show();if(was)play()};
-$('#faster').onclick=()=>setWpm(S.wpm+wpmStep(true)); $('#slower').onclick=()=>setWpm(S.wpm-wpmStep(false));
+// Native iOS 26 bar buttons press these without pointer or key events, so count each press as reader activity.
+$('#b-back').onclick=()=>{const was=S.playing;pause();S.i=sentStart(Math.max(0,S.i-1));show();if(was)play();Awake.activity()};
+$('#faster').onclick=()=>{setWpm(S.wpm+wpmStep(true));Awake.activity()}; $('#slower').onclick=()=>{setWpm(S.wpm-wpmStep(false));Awake.activity()};
 const wpmStep=up=>(up?S.wpm>=300:S.wpm>300)?50:10;   // learners fine-tune slow speeds, speed readers jump in 50s up to 1500
 function setWpm(v){S.wpm=Math.max(40,Math.min(1500,v));$('#wpm').textContent=S.wpm;LS.set('wpm',S.wpm);updateHeader();saveBookPrefs()}
 let holdTimer=null,held=false;

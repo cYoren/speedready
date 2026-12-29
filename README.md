@@ -1,3 +1,5 @@
+<!-- Status: current. Last verified: 2026-12-25 (classification against repo at 6d7bf03, live stores and consoles not rechecked). Owner: this file owns user-facing behaviour, install and checks; versions, store status and the shipped language pair are owned elsewhere, see AGENTS.md. -->
+
 # Speedready
 
 Pacer and RSVP reader for epub/txt, built for language learners. GTK4 / libadwaita with a shared web reader for mobile and browsers.
@@ -120,7 +122,7 @@ arrive. Devices with no speech voices installed say so instead of failing silent
 Build its data from a desktop pack:
 
 ```
-/usr/bin/python3 tools/export_web.py de pt      # -> web/dict-de-pt.json (8.2 MB, ~1.5 MB gzipped)
+/usr/bin/python3 tools/export_web.py de pt      # -> web/dict-de-pt.json.gz (~1.5 MB instead of 8.2 MB raw)
 /usr/bin/python3 tools/export_web.py --check    # web reader vs desktop reader, over the starter book
 ```
 
@@ -204,6 +206,8 @@ Open `http://127.0.0.1:8765` in a browser. Verification:
 cd ~/Projects/speedready
 /usr/bin/python3 -m unittest discover -s tests -q
 node tests/reading.cjs
+node tests/wakelock.cjs
+node tests/dict_gz.cjs
 /usr/bin/python3 tools/export_web.py --check    # web and desktop readers agree on the starter book
 ```
 
@@ -211,14 +215,16 @@ Before tagging a release, run the guard F-Droid needs: a tag that does not bump 
 `versionCode` is found by the `Tags` updater and then ignored, so it never reaches Android users.
 
 ```
-python tools/check_release_tag.py v1.0.9        # --strict also compares the fdroiddata metadata
+python tools/check_release_tag.py v<version>    # --strict also compares the fdroiddata metadata
 tools/make_release_apk.sh                       # runs the guard before it builds
 ```
 
 ## Audit and release checks
 
-The [4 November 2026 audit](docs/audit-2026-11-04.md) records fixes, measurements,
-regression coverage, and the device/deployment checks still required before release.
+The [4 November 2026 audit](docs/archive/audit-2026-11-04.md) is a historical
+snapshot: it records the fixes, measurements and checks of that date, not the
+current release state. Current docs are indexed in [docs/README.md](docs/README.md)
+and [AGENTS.md](AGENTS.md).
 The download endpoint streams books with a 30 MB bound. EPUB import validates ZIP
 entries and bounds expanded text; the catalog builds a reusable search index.
 

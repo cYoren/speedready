@@ -1,3 +1,5 @@
+Status: current, open decision. Last verified: 2026-12-25 (classification against repo at 6d7bf03, live stores and consoles not rechecked). Owner: TODO.md owns that this decision is open; this file owns the measured options. Measurements are dated 2026-11-13 on the 1.0.10 APK and must be remeasured on the current build before deciding. Expires when the bundle policy is chosen: then record the choice in web/bundle.json and archive this file.
+
 # Which language pairs the APK carries — the decision Gus has to make
 
 Step 5 of the F-Droid handover. Nothing here is urgent: the current choice ships and works, and
@@ -11,7 +13,7 @@ adding the file to a copy of that APK and re-measuring, not estimated.
 | | |
 |---|---|
 | APK | 9.96 MB |
-| the one bundled dictionary (`dict-de-pt.json`) | 8.2 MB raw, 1.6 MB inside the APK |
+| the one bundled dictionary (`dict-de-pt.json.gz`, unpacked by Gradle to `dict-de-pt.json` in the APK) | 1.5 MB on disk, 1.6 MB inside the APK |
 | the book catalogue (`catalog.json`) | 8.8 MB raw, 3.2 MB inside the APK |
 | noun genders, all 10 languages (`genders-*.json`) | 25.6 MB raw, 4.4 MB inside the APK |
 | readers with the bundled pair | offline, no download, no wait |
@@ -83,7 +85,7 @@ the worst product one; A leaves the main feature behind a download for the major
 ```
 
 `web/bundle.json` names the pair and nothing else does; the website and the APK both follow it. For
-several bundled pairs the Android asset list needs the extra `dict-*.json` files as well — that is the
+several bundled pairs the Android asset list needs the extra `dict-*.json.gz` files as well; that is the
 one place this stops being a single command, and it is why the decision is a product one rather than
 a mechanical one.
 

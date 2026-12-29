@@ -1,3 +1,5 @@
+Status: current. Last verified: 2026-12-25 (classification against repo at 6d7bf03, live stores and consoles not rechecked). Owner: this file owns Android build and layout; android/app/build.gradle owns versionName and versionCode.
+
 # Speedready for Android
 
 The reader itself is not written twice. `app/build.gradle` adds `../web` to the asset

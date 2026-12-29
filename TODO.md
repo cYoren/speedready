@@ -1,4 +1,4 @@
-Status: current (2026-11-26)
+Status: current, open owner actions. Last verified: 2026-12-25 (classification against repo at 6d7bf03, live stores and consoles not rechecked). Owner: this file owns the open release decisions list. Written 2026-11-26 against 1.0.10; android/app/build.gradle now names a newer version, so verify each item against the current tag and stores before acting, and delete items as they close. Expires when the list is empty.
 
 # Release decisions still open
 

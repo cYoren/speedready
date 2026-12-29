@@ -1,3 +1,5 @@
+Status: current. Last verified: 2026-12-25 (classification against repo at 6d7bf03, live stores and consoles not rechecked). Owner: this file is the single owner of store status and store URLs; listing copy and popup strings repeat a subset and update in the same commit, per the rule below. Live status was not rechecked in store consoles on the verification date.
+
 # Where Speedready is sold, and what is still "soon"
 
 | Store | Status | URL |

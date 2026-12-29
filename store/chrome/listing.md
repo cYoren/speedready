@@ -1,3 +1,5 @@
+<!-- Status: current, store copy. Last verified: 2026-12-25 (classification against repo at 6d7bf03, live stores and consoles not rechecked). Owner: docs/STORE-LINKS.md owns store status and URLs; this file owns the Chrome Web Store listing text. The ALSO FROM US and TAMBÉM NOSSO lines repeat store links and update in the same commit as docs/STORE-LINKS.md. -->
+
 # Chrome Web Store listing
 
 Upload: `python3 tools/build_chrome.py`, then `dist/speedready-chrome-<version>.zip`. Name and short

@@ -1,3 +1,5 @@
+<!-- Status: current, sendable template. Last verified: 2026-12-25 (classification against repo at 6d7bf03, live stores and consoles not rechecked). Owner: packaging/submission/README.md owns when to paste this; the body below is pasted verbatim into the F-Droid merge request, so it carries no visible header. Version numbers are deliberately absent, see the note below. -->
+
 Paste this over the description of https://gitlab.com/fdroid/fdroiddata/-/merge_requests/49884
 (Edit -> replace the body -> Save). Every line below is already true of the branch and the tagged
 release; there are no TODO lines left. Version numbers are deliberately not repeated here: the build

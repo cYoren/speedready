@@ -1,3 +1,5 @@
+Status: current runbook, version-pinned sections dated. Last verified: 2026-12-25 (classification against repo at 6d7bf03, live stores and consoles not rechecked). Owner: TODO.md owns which submission actions are still open; this file owns the submission steps. Tag and version mentions below are examples from the 1.0.1 to 1.0.10 submissions: substitute the current tag from android/app/build.gradle and verify fork and merge request state before following any step.
+
 # Submitting to the stores
 
 Both stores expect the author to submit, not an automated agent. Flathub says so
