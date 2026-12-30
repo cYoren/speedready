@@ -1585,7 +1585,7 @@ function countRead(){updateDayCounters();return flushDays()}
 function saveSync(){   // closing the page cannot wait for a lock: only the place, newest wins, and never the move of old places
   if(S.wiping)return;
   const state=readingSnapshot(),book=state.book;
-  if(book&&!book.temporary&&(listed(book.id)||book.unlisted)&&placesMoved(book)){writePosition(state);writePrefs(state)}
+  if(book&&!book.temporary&&(listed(book.id)||book.unlisted)){if(placesMoved(book))writePosition(state);writePrefs(state)}
   if(S.readNow){
     const delta=S.readNow,d=LS.get('days',{}),k=dayKey(),before=d[k]||0;S.readNow=0;
     if(LS.set('days',Object.assign(d,{[k]:before+delta})))updateDayCounters();
@@ -1612,7 +1612,7 @@ function sessionEnd(){
 }
 
 //////////////////// loading books ////////////////////
-// Places saved before cleanup count the raw words. Reading converts them in memory. The first write moves them, and
+// Places saved before cleanup count the raw words. Reading converts them in memory. Opening the book moves them, and
 // 'clean:' decides which copy counts: absent = raw keys, [place, bookmarks] = this copy, true = the keys are moved.
 function storedPlaces(book){
   const moved=LS.get('clean:'+book.id,false);
@@ -1635,7 +1635,7 @@ async function loadBook(book,startAt){
   const samePage=book.temporary&&book===S.book;
   if(S.book?.temporary&&!samePage)$('#sr-save')?.remove();
   S.book=book;
-  if(!book.temporary)stillStored(book);   // not awaited: it may have been removed since it was read
+  changeBook(book,'open:'+book.id,()=>[]);   // not awaited: moves old places, and notices a book removed since it was read
   page.lang=book.lang||'und';page.dir=book.lang?(Reading.rtl(book.lang)?'rtl':'ltr'):'auto';
   page.classList.toggle('cjk',/^(zh|ja|th|lo|km|my)$/.test(book.lang));
   $('#rsvp').dir=page.dir;
@@ -2046,7 +2046,7 @@ async function saveBook(book){   // returns the stored book: the one already the
 const saveLanguage=book=>withStateLock(async()=>{
   const stored=await libraryBook(book.id);if(!stored)return true;   // removed in another tab
   stored.lang=book.lang;delete stored.genders;
-  await idb('readwrite',s=>s.put(stored,'book:'+book.id));listBooks([stored]);return true;
+  await idb('readwrite',s=>s.put(stored,'book:'+book.id));return listBooks([stored]);
 }).catch(()=>false);
 function askRemove(b){
   $('#rm-text').textContent=T('remove_confirm').replace('{t}',b.title);
@@ -2220,7 +2220,10 @@ addEventListener('storage',e=>{
 });
 async function leaveIfRemoved(book){   // another tab changed the library
   buildLibrary();
-  if(!book.temporary)await stillStored(book);
+  if(book.temporary||book.id==='starter')return;
+  // A tab still running the released version can give an old id to another text: then this book is gone.
+  const now=await libraryBook(book.id).catch(()=>null);
+  if(now&&!sameText(now,book))book.temporary=true;else await stillStored(book);
 }
 // A book opened from another app ("Open with" on Android): the shell serves it at shared-file until it is taken
 async function openShared(){

@@ -122,6 +122,7 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       const guess=await p.evaluate(async()=>{
         const b=await saveBook(textToBook('nine ten eleven twelve','Gone','f:gone.txt:22'));await loadBook(b);await stillStored(b);
         await idb('readwrite',s=>s.delete('book:'+b.id));LS.set('library',lib().filter(x=>x.id!==b.id));
+        for(const k of ['pos:'+b.id,'pos:'+b.id+':at','marks:'+b.id,'clean:'+b.id])LS.remove(k);
         const get=IDBObjectStore.prototype.getKey;IDBObjectStore.prototype.getKey=()=>{throw Error('busy')};
         S.i=2;show();const ok=await save();IDBObjectStore.prototype.getKey=get;
         return [ok,await retryUnsaved(),b.temporary,Object.keys(localStorage).filter(k=>k.includes('f:gone'))];
@@ -694,6 +695,36 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       assert.deepEqual(errors,[]);
       await ctx.close();
       checks.push('two tabs convert old places once and temporary books store nothing');
+    }
+    // 16. A tab of the released version gives an old id to another text; closing right after opening; language retry.
+    {
+      const {ctx,p,errors}=await fresh();
+      const put=(tab,text,places)=>tab.evaluate(async([text,places])=>{
+        const b=textToBook(text,'Old','f:old.txt:18');if(places)b.old2new=[0,0,1,2,3];
+        await idb('readwrite',s=>s.put(b,'book:'+b.id));LS.set('library',[{id:b.id,title:'Old',lang:'',n:b.words.length,fp:text}]);
+        if(places){LS.set('pos:'+b.id,3);LS.set('marks:'+b.id,[3])}
+      },[text,places]);
+      await put(p,'one two three four',true);
+      const closed=await p.evaluate(async()=>{
+        await loadBook(await libraryBook('f:old.txt:18'));await withStateLock(()=>{});
+        S.i=3;show(false);S.wpm=403;clearTimeout(saveTimer);saveSync();
+        return [LS.get('pos:f:old.txt:18'),LS.get('marks:f:old.txt:18'),LS.get('prefs:f:old.txt:18',{}).wpm];
+      });
+      assert.deepEqual(closed,[3,[2],403],'a tab closed right after opening an old book keeps the place and settings');
+      const lang=await p.evaluate(async()=>{
+        const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='sr:library')throw Error('quota');return set.call(this,k,v)};
+        const was=S.book.lang,first=(S.book.lang='fr',await saveLanguage(S.book));Storage.prototype.setItem=set;
+        const second=await saveLanguage(S.book);return [was==='fr',first,second,lib()[0].lang,(await libraryBook(S.book.id)).lang];
+      });
+      assert.deepEqual(lang,[false,false,true,'fr','fr'],'a refused list entry does not count as a saved language');
+      const other=await ctx.newPage();await other.goto(base);await waitBoot(other);
+      await put(other,'five six seven eig');
+      await p.waitForFunction(()=>S.book.temporary);
+      const before=await p.evaluate(()=>JSON.stringify(Object.entries(localStorage).filter(([k])=>k.includes('old.txt'))));
+      const after=await p.evaluate(async()=>{S.i=1;show();await save();await setBookmarkAt(1,true);saveSync();return JSON.stringify(Object.entries(localStorage).filter(([k])=>k.includes('old.txt')))});
+      assert.equal(after,before,'the old tab writes nothing into the other text');
+      assert.deepEqual(errors,[]);await ctx.close();
+      checks.push('old ids: another text, an early close and a language retry are handled');
     }
     // 17. Partial delete marker failure cleans the marker and leaves the app writable.
     {
