@@ -60,6 +60,29 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       assert.deepEqual(result,[true,1,[1],37,[37]]);
       await ctx.close();
     }
+    {
+      const {ctx,p}=await fresh();
+      const other=await ctx.newPage();await other.goto(base);await waitBoot(other);
+      const result=await p.evaluate(async()=>{
+        const b=textToBook('one two three four','Queued','gutenberg:999');
+        await idb('readwrite',s=>s.put(b,'book:'+b.id));
+        await downloadBook({id:999});
+        const listed=lib().some(x=>x.id===b.id);
+        const set=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(k,v){if(k==='sr:marks:'+b.id)throw Error('quota');return set.call(this,k,v)};
+        await setBookmarkAt(1,true);await setBookmarkAt(3,true);
+        Storage.prototype.setItem=set;
+        for(let i=0;i<2&&noticeRetry;i++){await noticeRetry.fn();clearNotice()}
+        return [listed,LS.get('marks:'+b.id,[])];
+      });
+      await other.evaluate(async()=>removeBook(await libraryBook('gutenberg:999'),false));
+      const recreated=await p.evaluate(async()=>{
+        S.i=2;S.wpm=401;await save();await toggleBookmark();saveSync();
+        return Object.keys(localStorage).filter(k=>/^sr:(pos|marks|prefs):gutenberg:999/.test(k));
+      });
+      assert.deepEqual([result,recreated],[[true,[1,3]],[]]);
+      await ctx.close();
+    }
     // 1. Damaged stored data: copied to a backup first, told once, readable parts survive.
     {
       const {ctx,p,errors}=await fresh();
@@ -285,6 +308,7 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       await p.waitForFunction(()=>/Download started/.test($('#toast').textContent));
       await p.locator('#da-confirm').click();
       await p.waitForEvent('load');await waitBoot(p);
+      assert.deepEqual(await p.evaluate(()=>JSON.parse(sessionStorage.getItem('removedExt'))),['extMode','extWpm']);
       const left=await p.evaluate(async()=>({
         keys:Object.keys(localStorage).filter(k=>k.startsWith('sr:')),
         analytics:localStorage.getItem('sr:analytics'),anon:localStorage.getItem('sr:anon'),
@@ -363,6 +387,12 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       const halfBody=await p.evaluate(async()=>{const keys=await idb('readonly',s=>s.getAllKeys());let n=0;for(const k of keys){if(String(k).startsWith('book:')){const b=await idb('readonly',s=>s.get(k));if(b&&b.title==='half')n++}}return n});
       assert.equal(halfBody,1,'index failure preserves the body for recovery');
       await p.evaluate(()=>{Storage.prototype.setItem=window.__realSet});
+      await p.locator('#import-results button').click();
+      await p.locator('#import-results button').waitFor({state:'detached'});
+      assert.deepEqual(await p.evaluate(async()=>{
+        S.i=2;await save();await toggleBookmark();
+        return [LS.get(bookKey(),null),LS.get(marksKey(),[])];
+      }),[2,[2]]);
       // export says download started, and old client toast was "File saved"
       await p.locator('#b-results-close').click();
       await p.evaluate(()=>{S.vocab=[['w','w','g','s','b','de:w>pt']]});
@@ -408,6 +438,16 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       await p.waitForFunction(()=>document.getElementById('prefs-error').hidden);
       assert.notEqual(await p.locator('#wpm-val').textContent(),initial);
       assert.ok(await p.evaluate(()=>window.__chromeWrites)>0,'successful change saves both places');
+      // An earlier failed write cannot roll back a later click.
+      await p.evaluate(()=>{
+        let first=true;
+        chrome.storage.local.set=async()=>{if(first){first=false;await new Promise(r=>setTimeout(r,50));throw Error('disk')}};
+        document.querySelector('#mode-rsvp').click();
+        document.querySelector('#mode-rsvp').click();
+      });
+      await p.waitForFunction(()=>document.querySelector('#mode-rsvp').classList.contains('active'));
+      await p.waitForTimeout(100);
+      assert.equal(await p.evaluate(()=>localStorage.getItem('sr:extMode')),'"rsvp"');
       // a wipe/epoch change in another tab stops the open popup from writing old prefs
       const cur=await p.locator('#wpm-val').textContent();
       await p.evaluate(()=>localStorage.setItem('sr:epoch','changed-elsewhere'));

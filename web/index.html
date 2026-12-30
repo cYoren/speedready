@@ -985,7 +985,9 @@ function showNotice(msg,actions=[]){
   const box=$('#notice'),text=$('#notice-text'),bar=$('#notice-actions');
   const labels=actions.map(a=>a.label).join('|');
   if(box.classList.contains('on')){
-    if(!noticeQueue.some(n=>n.msg===msg&&n.labels===labels)&&!(text.textContent===msg&&noticeLabels===labels))noticeQueue.push({msg,actions,labels});
+    // Identical wording can refer to different books or bookmark positions.
+    const duplicate=noticeQueue.some(n=>n.msg===msg&&n.labels===labels)||(text.textContent===msg&&noticeLabels===labels);
+    if(!duplicate||actions.some(a=>a.fn))noticeQueue.push({msg,actions,labels});
     return;
   }
   noticeLabels=labels;text.textContent=msg;bar.replaceChildren();
@@ -1461,14 +1463,19 @@ function exportAnki(){
 const marksKey=()=>'marks:'+(S.book?.id||'starter');
 function loadMarks(){S.bookmarks=LS.get(marksKey(),[]).filter(i=>Number.isInteger(i)&&i>=0&&i<S.book.words.length)}
 function atBookmark(){return S.bookmarks.some(m=>Math.abs(m-S.i)<5)}
-async function setBookmarkAt(pos,adding,report=true,key=marksKey()){
+// A stale tab cannot write into a removed book or a later import with the same id.
+function listedBook(book){
+  return book.id==='starter'||lib().some(b=>b.id===book.id&&b.generation===book.generation);
+}
+async function setBookmarkAt(pos,adding,report=true,key=marksKey(),book=S.book){
   if(!S.book)return false;
   if(S.book.migrationPending&&key===marksKey())return false;
-  const res=await updateList(key,String,adding?[pos]:[],adding?[]:[String(pos)]);
+  const res=await withStateLock(()=>listedBook(book)?mergeListLocked(key,String,adding?[pos]:[],adding?[]:[String(pos)]):null);
+  if(!res)return false;
   if(!res.ok){
-    notSaved(T('what_bookmarks'),()=>setBookmarkAt(pos,adding,false,key));return false;
+    notSaved(T('what_bookmarks'),()=>setBookmarkAt(pos,adding,false,key,book));return false;
   }
-  if(key!==marksKey())return true;
+  if(book!==S.book)return true;
   S.bookmarks=res.merged.filter(i=>Number.isInteger(i)&&i>=0&&i<S.book.words.length);
   buildMarks();updateStar();
   if(report)toast(adding?T('add_bookmark'):T('remove_bookmark'));
@@ -1548,7 +1555,7 @@ function readingSnapshot(){
   return {book:S.book,id:S.book?.id,i:S.i,posAt:S.posAt,prefs:S.prefs,values:prefsSnapshot()};
 }
 function writePositionNow(state=readingSnapshot()){
-  if(!state.book||state.book.temporary)return true;
+  if(!state.book||state.book.temporary||!listedBook(state.book))return true;
   const k='pos:'+state.id,at=LS.get(k+':at',0);
   if(state.book.migrationPending)return true;
   if(LS.get(k,null)===state.i&&at>=state.posAt)return true;
@@ -1561,7 +1568,7 @@ function writePositionNow(state=readingSnapshot()){
   return true;
 }
 function writePrefsNow(state=readingSnapshot()){
-  if(!state.book||state.book.temporary)return true;
+  if(!state.book||state.book.temporary||!listedBook(state.book))return true;
   const stored=LS.get('prefs:'+state.id,{})||{},storedAt=stored.at||{},snap=state.values;
   const out={},at={},commit=[];
   for(const f of prefsFields){
@@ -1575,7 +1582,7 @@ function writePrefsNow(state=readingSnapshot()){
   return true;
 }
 async function saveBookPrefs(state=readingSnapshot()){
-  if(!state.book||state.book.temporary)return true;
+  if(!state.book||state.book.temporary||!listedBook(state.book))return true;
   const ok=await withStateLock(()=>writePrefsNow(state));
   if(!ok)notSaved(T('what_settings'),()=>saveBookPrefs(state));
   return ok;
@@ -1666,6 +1673,7 @@ function sessionEnd(){
 async function migrateOldBook(book){
   if(book.temporary||!book.old2new)return true;
   const res=await withStateLock(()=>{
+    if(!listedBook(book))return {ok:false};
     if(LS.get('clean:'+book.id,false))return {ok:true};
     const migKey='migrating:'+book.id,saved=LS.get(migKey,null);
     if(LS.unreadable.has(migKey)||LS.unreadable.has('clean:'+book.id))return {ok:false};
@@ -1702,7 +1710,7 @@ async function loadBook(book,startAt){
   const samePage=book.temporary&&book===S.book;
   if(S.book?.temporary&&!samePage)$('#sr-save')?.remove();
   S.book=book;
-  book.migrationPending=!!book.old2new;
+  book.migrationPending=!book.temporary&&!!book.old2new;
   page.lang=book.lang||'und';page.dir=book.lang?(Reading.rtl(book.lang)?'rtl':'ltr'):'auto';
   page.classList.toggle('cjk',/^(zh|ja|th|lo|km|my)$/.test(book.lang));
   $('#rsvp').dir=page.dir;
@@ -1957,7 +1965,7 @@ $('#book-lang').onchange=async e=>{   // detection guessed wrong, or found nothi
   if(e.target.value.trim()&&!code){e.target.value=S.book.lang;return toast(T('language_code'))}
   S.book.lang=code;delete S.book.genders;
   const edited=S.book;
-  if(!edited.temporary&&edited.id!=='starter')await saveBook(edited).catch(()=>notSaved(T('what_book'),()=>saveBook(edited).then(()=>true).catch(()=>false)));
+  if(!edited.temporary&&edited.id!=='starter')await saveBook(edited,true).catch(()=>notSaved(T('what_book'),()=>saveBook(edited,true).then(()=>true).catch(()=>false)));
   await loadBook(S.book,S.i);
 };
 $('#b-scan').onclick=()=>window.AndroidShell?AndroidShell.scanFolder():window.webkit?.messageHandlers?.scanFolder?webkit.messageHandlers.scanFolder.postMessage(''):$('#folder').click();
@@ -2025,6 +2033,7 @@ async function downloadBook({id,url,title,lang}){
   try{
     const key=id?'gutenberg:'+id:'url:'+url;
     let book=await libraryBook(key);
+    if(book&&!listedBook(book)){await sweepLibrary();if(!listedBook(book))throw Error('Library unavailable')}
     if(!book){
       const r=await fetch(downloadEndpoint(id?{id}:{url}),{signal:AbortSignal.timeout(60000)});
       if(!r.ok)throw new Error('Download failed');
@@ -2073,9 +2082,10 @@ async function hashText(text){
     return 'fallback-'+(h1>>>0).toString(36)+(h2>>>0).toString(36);
   }
 }
-async function saveBook(book){
+async function saveBook(book,editing=false){
   const hash=await hashText(book.words.join(' '));
   return withStateLock(async()=>{
+    if(editing&&!listedBook(book))throw Error('Book no longer listed');
     const stored=lib();let id=book.id;
     if(!writesAllowed())throw Error('Storage unavailable');
     // The body is authoritative, even after a crash before the index write.
@@ -2089,9 +2099,10 @@ async function saveBook(book){
       id=base+':'+hash+(n===1?'':'-'+n);n++;
     }
     book.id=id;
+    book.generation=old?old.generation:(crypto.randomUUID?.()||Date.now()+'-'+Math.random());
     if(!writesAllowed())throw Error('Storage unavailable');
     await idb('readwrite',s=>s.put(book,'book:'+book.id));
-    const entry={id:book.id,title:book.title,lang:book.lang,n:book.words.length,fp:hash};
+    const entry={id:book.id,generation:book.generation,title:book.title,lang:book.lang,n:book.words.length,fp:hash};
     const res=mergeListLocked('library',b=>b.id,[entry],[]);
     if(!res.ok){
       // Leave the committed body recoverable, even if the index is full.
@@ -2112,6 +2123,7 @@ async function removeBook(book,alsoWords,cleanupOnly=false){
   const res=await withStateLock(async()=>{
     if(!writesAllowed())return {ok:false};
     try{
+      if(!cleanupOnly&&!listedBook(book))return {ok:true,reimported:true};
       if(cleanupOnly){
         if(await libraryBook(book.id))return {ok:true,reimported:true};
       }else await idb('readwrite',s=>s.delete('book:'+book.id));
@@ -2205,7 +2217,7 @@ async function recoverBooks(notify){
     let book;
     try{book=await libraryBook(id)}catch{failed=true;continue}
     if(!book||!Array.isArray(book.words)||!book.words.length)continue;
-    const entry={id,title:book.title||id,lang:book.lang||'',n:book.words.length,fp:await hashText(book.words.join(' ')),recovered:true};
+    const entry={id,generation:book.generation,title:book.title||id,lang:book.lang||'',n:book.words.length,fp:await hashText(book.words.join(' ')),recovered:true};
     const res=mergeListLocked('library',b=>b.id,[entry],[]);
     if(res.ok){known.add(id);recovered++}else failed=true;
   }
@@ -2241,8 +2253,21 @@ function renderImportResults(){
       retry.onclick=async()=>{
         retry.disabled=true;
         try{
-          const book=r.book;delete book.temporary;
-          await saveBook(book);
+          const book=r.book,copy={...book};
+          delete copy.temporary;
+          await saveBook(copy);
+          Object.assign(book,copy);delete book.temporary;
+          if(S.book===book){
+            const marks=[...S.bookmarks],position=S.i;
+            await migrateOldBook(book);
+            if(S.book===book&&!book.migrationPending){
+              loadMarks();
+              for(const mark of marks)await setBookmarkAt(mark,true,false,'marks:'+book.id,book);
+              if(S.book===book){
+                S.i=position||LS.get(bookKey(),0);S.posAt=Date.now();show(false);await save();
+              }
+            }
+          }
           r.status='added';r.book=null;lastImportResults[idx]=r;
           if(S.book===book&&!LS.set('lastBook',book.id))notSaved(T('what_book'),()=>LS.set('lastBook',book.id));
           renderImportResults();buildLibrary();

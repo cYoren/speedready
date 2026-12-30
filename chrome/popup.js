@@ -49,7 +49,12 @@ async function savePrefs(previous) {
     return false;
   }
 }
-async function changePrefs(apply) {
+let prefsQueue = Promise.resolve();
+function changePrefs(apply) {
+  prefsQueue = prefsQueue.then(() => commitPrefs(apply));
+  return prefsQueue;
+}
+async function commitPrefs(apply) {
   const previous = {mode, wpm};
   apply();
   const ok = await savePrefs(previous);
