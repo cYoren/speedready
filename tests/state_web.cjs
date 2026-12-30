@@ -66,7 +66,7 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       await p.evaluate(async()=>{
         await loadBook(await saveBook(textToBook('one two three four','Mine','f:mine.txt:19')));S.i=3;show();await save();
         for(const k of ['goal','wpm','size','rate'])localStorage.setItem('sr:'+k,'0');
-        localStorage.setItem('sr:prefs:f:mine.txt:19','{"wpm":0}');localStorage.setItem('sr:library','not a list');
+        localStorage.setItem('sr:prefs:'+S.book.id,'{"wpm":0}');localStorage.setItem('sr:library','not a list');
       });
       await p.reload();await waitBoot(p);
       assert.deepEqual(await p.evaluate(()=>[goal(),S.wpm,S.size,S.rate,S.book.title,S.i,lib().length]),[1000,120,19,.9,'Mine',3,1]);
@@ -83,9 +83,10 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       const {ctx,p}=await fresh();
       const other=await ctx.newPage();await other.goto(base);await waitBoot(other);
       const got=await p.evaluate(async()=>{   // stored but not listed: everything about it is still saved
-        const b=textToBook('one two three four','Queued','gutenberg:999');
-        await idb('readwrite',s=>s.put(b,'book:'+b.id));await downloadBook({id:999});
         const set=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(k,v){if(k==='sr:library')throw Error('quota');return set.call(this,k,v)};
+        const b=await saveBook(textToBook('one two three four','Queued','f:same.txt:18'));await loadBook(b);await stillStored(b);
+        unsaved.clear();notices.length=0;window.queued=b;
         Storage.prototype.setItem=function(k,v){if(k==='sr:marks:'+b.id)throw Error('quota');return set.call(this,k,v)};
         await setBookmarkAt(1,true);await setBookmarkAt(3,true);
         Storage.prototype.setItem=set;
@@ -94,15 +95,29 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
         return [oneNotice,retried,notices.length,LS.get('marks:'+b.id,[]),LS.get('pos:'+b.id,null)];
       });
       assert.deepEqual(got,[1,true,0,[1,3],2]);
-      await other.evaluate(async()=>{await rebuildLibrary();await removeBook(await libraryBook('gutenberg:999'),false)});
-      // A different book takes the freed id: the old tab must not write its places into it.
-      await other.evaluate(async()=>saveBook(textToBook('other words are here','Next','gutenberg:999')));
+      // Everything about the book is refused and waits for Try again. Then another tab removes the book, and a different
+      // text with the same file name and size comes in: neither the old tab nor its retries may reach it.
+      await p.evaluate(async()=>{
+        const set=Storage.prototype.setItem;window.realSet=set;
+        Storage.prototype.setItem=function(k,v){if(/^sr:(pos|marks|prefs|clean):/.test(k))throw Error('quota');return set.call(this,k,v)};
+        S.i=3;show();S.wpm=402;await save();await setBookmarkAt(2,true);Storage.prototype.setItem=set;
+      });
+      assert.ok(await p.evaluate(()=>unsaved.size)>0);
+      const next=await other.evaluate(async()=>{
+        await rebuildLibrary();const old=lib()[0];await loadBook(await libraryBook(old.id));askRemove(old);   // a dialog left open
+        await removeBook(old,false);
+        const b=await saveBook(textToBook('five six seven eig','Next','f:same.txt:18'));buildLibrary();
+        await $('#rm-keep').onclick();
+        return {old:old.id,id:b.id,there:!!await libraryBook(b.id),listed:lib().map(x=>x.id)};
+      });
+      assert.notEqual(next.id,next.old);assert.equal(next.there,true,'a stale dialog removes only its own book');assert.deepEqual(next.listed,[next.id]);
       await p.waitForFunction(()=>S.book.temporary);
       const recreated=await p.evaluate(async()=>{
+        await retryUnsaved();queued.lang='fr';await saveLanguage(queued);
         S.i=1;show();S.wpm=401;await save();await toggleBookmark();saveSync();
-        return Object.keys(localStorage).filter(k=>/^sr:(pos|marks|prefs|clean):gutenberg:999/.test(k));
+        return [Object.keys(localStorage).filter(k=>/^sr:(pos|marks|prefs|clean):f:/.test(k)),(await libraryBook(lib()[0].id)).lang];
       });
-      assert.deepEqual(recreated,[]);
+      assert.deepEqual(recreated[0],[]);assert.notEqual(recreated[1],'fr');
       checks.push('an unlisted book saves and retries; a removed one is never written again');
       await ctx.close();
     }
@@ -290,12 +305,12 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       const ids=await p.evaluate(async()=>{
         const mk=(title,text,id)=>{const book=textToBook(text,title,id);return book};
         const b1=mk('Remove One','First book words here.','f:one.txt:10');
-        await saveBook(b1);
+        const {id}=await saveBook(b1);
         const b2=mk('Remove Two','Second book words here.','f:two.txt:10');
         await saveBook(b2);
         S.vocab=[['w','w','g','First book words here.','Remove One','de:w>pt']];LS.set('vocab',S.vocab);
         buildLibrary();
-        return b1.id;
+        return id;
       });
       // open remove dialog via library button
       await p.locator('#b-library').click();
@@ -347,7 +362,7 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
         window.__removedExt=[];window.chrome={storage:{local:{remove:async keys=>{window.__removedExt.push(...keys);sessionStorage.setItem('removedExt',JSON.stringify(window.__removedExt))}}}};
         localStorage.setItem('sr:analytics','false');localStorage.setItem('sr:anon','anon-1');
         localStorage.setItem('sr:backup:learned:1','raw');localStorage.setItem('sr:goal','2500');
-        await saveBook(textToBook('Book to wipe','Wipe book','f:wipe.txt:9'));
+        sessionStorage.setItem('wiped',(await saveBook(textToBook('Book to wipe','Wipe book','f:wipe.txt:9'))).id);
         S.vocab=[['wipe','wipe','g','Book to wipe','Wipe book','de:wipe>pt']];LS.set('vocab',S.vocab);
       });
       const other=await ctx.newPage();await other.goto(base);await waitBoot(other);
@@ -365,7 +380,7 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       const left=await p.evaluate(async()=>({
         keys:Object.keys(localStorage).filter(k=>k.startsWith('sr:')),
         analytics:localStorage.getItem('sr:analytics'),anon:localStorage.getItem('sr:anon'),
-        vocab:S.vocab.length,learned:S.learned.size,book:await libraryBook('f:wipe.txt:9'),goal:LS.get('goal',1000),
+        vocab:S.vocab.length,learned:S.learned.size,book:await libraryBook(sessionStorage.getItem('wiped')),goal:LS.get('goal',1000),
       }));
       assert.ok(!left.keys.some(k=>k.includes(':backup:')||k==='sr:anon'||k==='sr:learned'||k==='sr:vocab'||k==='sr:days'||k==='sr:library'||k==='sr:wipe'),JSON.stringify(left.keys));
       assert.equal(left.analytics,'false');assert.equal(left.anon,null);
@@ -467,7 +482,7 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
     {
       const ctx=await browser.newContext({serviceWorkers:'block'});
       const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));
-      await p.addInitScript(()=>{
+      await ctx.addInitScript(()=>{
         window.__lsWrites=0;window.__chromeWrites=0;
         const real=Storage.prototype.setItem;Storage.prototype.setItem=function(...a){window.__lsWrites++;return real.apply(this,a)};
         window.chrome={
@@ -513,6 +528,13 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       await p.waitForFunction(()=>!document.getElementById('prefs-error').hidden);
       assert.equal(await p.locator('#wpm-val').textContent(),cur);
       assert.deepEqual(errors,[]);
+      // A damaged goal must not make every past day count: the popup would never open again.
+      for(const bad of ['0','-5','null','"x"']){
+        const q=await ctx.newPage();q.setDefaultTimeout(8000);await q.goto(base+'/bundle.json');
+        await q.evaluate(v=>localStorage.setItem('sr:goal',v),bad);
+        await q.goto(base+'/chrome/popup.html',{timeout:8000});
+        assert.match(await q.locator('#today').textContent({timeout:8000}),/1.?000$/,'goal '+bad);await q.close();
+      }
       checks.push('popup preferences write nothing on open and roll back failed saves');
       await ctx.close();
     }
@@ -578,9 +600,8 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
     {
       const {ctx,p,errors}=await fresh();
       const out=await p.evaluate(async()=>{
-        const b1=textToBook('First same title book.','Same title','f:a.txt:22');
-        const b2=textToBook('Second same title book.','Same title','f:b.txt:23');
-        await saveBook(b1);await saveBook(b2);
+        const b1=await saveBook(textToBook('First same title book.','Same title','f:a.txt:22'));
+        const b2=await saveBook(textToBook('Second same title book.','Same title','f:b.txt:23'));
         LS.set('vocab',[['w1','w1','g','s','Same title','de:w1>pt',b1.id],['w2','w2','g','s','Same title','de:w2>pt',b2.id],['old','old','g','s','Same title','de:old>pt']]);
         await loadBook(await libraryBook(b2.id));
         await loadBook(await libraryBook(b1.id));
@@ -643,8 +664,8 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       const {ctx,p,errors}=await fresh();
       const id=await p.evaluate(async()=>{
         const book=textToBook('One two three four five six seven.','Twin book','f:twin.txt:32');
-        book.old2new=[0,1,1,3,4,5,5,6];await saveBook(book);
-        LS.set('pos:'+book.id,2);LS.set('marks:'+book.id,[2]);return book.id;
+        book.old2new=[0,1,1,3,4,5,5,6];const {id}=await saveBook(book);
+        LS.set('pos:'+id,2);LS.set('marks:'+id,[2]);return id;
       });
       const b=await ctx.newPage();await b.goto(base);await waitBoot(b);
       await Promise.all([[p,3],[b,5]].map(([tab,at])=>tab.evaluate(async([id,at])=>{await loadBook(await libraryBook(id));await setBookmarkAt(at,true)},[id,at])));

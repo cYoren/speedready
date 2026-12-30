@@ -1919,7 +1919,7 @@ async function searchCatalog(){
   finally{setCatalogBusy(false)}
 }
 function renderCatalogPage(){
-  const owned=new Set(lib().map(b=>b.id));
+  const owned=new Set(lib().map(b=>baseId(b.id)));
   for(const b of catalogMatches.slice(catalogOffset,catalogOffset+24)){
     const row=document.createElement('div');row.className='book';
     const info=document.createElement('div'),title=document.createElement('a'),meta=document.createElement('small');
@@ -1943,7 +1943,7 @@ async function downloadBook({id,url,title,lang}){
   setCatalogBusy(true);$('#catalog-status').textContent=T('downloading');
   try{
     const key=id?'gutenberg:'+id:'url:'+url;
-    let book=await libraryBook(key);
+    const had=lib().find(b=>baseId(b.id)===key);let book=had&&await libraryBook(had.id);
     if(!book?.words?.length){
       const r=await fetch(downloadEndpoint(id?{id}:{url}),{signal:AbortSignal.timeout(60000)});
       if(!r.ok)throw new Error('Download failed');
@@ -1974,7 +1974,8 @@ $('#url-form').onsubmit=e=>{
 
 //////////////////// library ////////////////////
 // THE RULE. The text in IndexedDB ('book:'+id) is the book: it exists exactly as long as that record does. Only the
-// reader deletes it, with removeBook or deleteEverything. An import never replaces a different text. Everything else
+// reader deletes it, with removeBook or deleteEverything. An id means one text for ever: new ids end in the hash of the
+// text, so a late retry or an old tab can never reach a different book. Everything else
 // follows from it: LS 'library' (newest first) is an index that rebuildLibrary restores from the texts, and pos:, marks:,
 // prefs: and clean: belong to the id. Removal goes text, keys, list entry: until the last step the book stays listed,
 // so an interrupted removal can be finished with the same button and never brings a book back.
@@ -2011,7 +2012,7 @@ async function rebuildLibrary(){   // lists every stored text that the list miss
     return {found,ok:(!found.length||listBooks(found))&&ok};
   });
   if(!ok)notSaved('what_library',rebuildLibrary);
-  else if(found.length){showNotice(T('recovered_books').replace('{n}',found.length));if(S.book)buildLibrary()}
+  else if(found.length){showDamaged();showNotice(T('recovered_books').replace('{n}',found.length));if(S.book)buildLibrary()}
   return ok;
 }
 async function hashText(text){
@@ -2023,17 +2024,20 @@ async function hashText(text){
     return 'fallback-'+(h1>>>0).toString(36)+(h2>>>0).toString(36);
   }
 }
+const baseId=id=>id.replace(/:(?:[0-9a-f]{64}|fallback-\w+)(?:-\d+)?$/,'');   // the file, catalog entry or address a book came from
 const sameText=(a,b)=>a?.words?.length===b.words.length&&b.words.every((w,i)=>w===a.words[i]);
 async function saveBook(book){   // returns the stored book: the one already there when the text is the same
   const {temporary,unlisted,...body}=book,hash=await hashText(book.words.join(' '));
   return withStateLock(async()=>{
     if(!writesAllowed())throw new Error('Storage unavailable');
-    let free=null,stored=null;
-    for(let n=0;!stored&&(n<2||free===null);n++){   // same file name and size, different text: keep both
-      const id=book.id+(n?':'+hash:'')+(n>1?'-'+n:''),old=await libraryBook(id);
-      if(!old?.words?.length)free??=id;else if(sameText(old,body))stored=old;
+    // Older versions stored books without the hash. The same text opens that book, but such an id is never given out again.
+    let stored=await libraryBook(book.id);
+    if(!sameText(stored,body))stored=null;
+    for(let n=1;!stored;n++){
+      const id=book.id+':'+hash+(n>1?'-'+n:''),old=await libraryBook(id);
+      if(!old?.words?.length){stored={...body,id};await idb('readwrite',s=>s.put(stored,'book:'+id))}
+      else if(sameText(old,body))stored=old;   // else only the weak hash of an old shell collided
     }
-    if(!stored){stored={...body,id:free};await idb('readwrite',s=>s.put(stored,'book:'+free))}
     listBooks([stored]);return stored;   // the text is in: a refused list is reported and rebuilt later
   });
 }
@@ -2070,7 +2074,8 @@ async function removeBook(book,alsoWords){
     return ok&&LS.set('library',lib().filter(b=>b.id!==id))?'removed':'listed';
   });
   if(result==='kept')showNotice(T('remove_failed').replace('{t}',book.title),[{label:T('try_again'),fn:()=>removeBook(book,alsoWords)}],'remove:'+id);
-  if(result==='listed')showNotice(T('not_saved').replace('{what}',T('what_library')));   // still listed: its ✕ finishes the removal
+  if(result==='listed')notSaved('what_library',async()=>!!await libraryBook(id)||removeBook(book,alsoWords),'remove:'+id);   // imported again since: keep it
+  else nowSaved('remove:'+id);
   buildLibrary();
   if(result!=='kept'&&S.book?.id===id)await loadBook(await starterBook());
   return result!=='kept';
@@ -2103,7 +2108,7 @@ function buildLibrary(){
 // The list a folder scan found ([{name,size,uri|file}]): the reader ticks what goes into the library
 window.booksFound=function(list){
   if(!list.length){toast(T('none_found'));return}
-  const have=new Set(lib().map(b=>b.id)),box=$('#found');box.replaceChildren();
+  const have=new Set(lib().map(b=>baseId(b.id))),box=$('#found');box.replaceChildren();
   S.found=list.sort((a,b)=>a.name.localeCompare(b.name));
   const count=()=>{const n=box.querySelectorAll('input:checked:not(:disabled)').length;
     $('#b-add-found').textContent=n===1?T('add_1'):T('add_n').replace('{n}',n);$('#b-add-found').disabled=!n};
@@ -2214,9 +2219,7 @@ addEventListener('storage',e=>{
 async function leaveIfRemoved(book,list){   // another tab changed the library
   buildLibrary();
   if(book.temporary||book.id==='starter')return;
-  if(String(list).includes(JSON.stringify(book.id))){book.unlisted=false;return}
-  const now=await libraryBook(book.id).catch(()=>book);   // unreadable now: keep saving
-  if(!sameText(now,book))book.temporary=true;             // removed, even if a different book has taken the id since
+  if(String(list).includes(JSON.stringify(book.id)))book.unlisted=false;else await stillStored(book);
 }
 // A book opened from another app ("Open with" on Android): the shell serves it at shared-file until it is taken
 async function openShared(){

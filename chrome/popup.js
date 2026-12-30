@@ -14,7 +14,8 @@ const set = (k, v) => {
   } catch { return false; }
 };
 const dayKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-const days = get('days', {}), goal = get('goal', 1000), today = days[dayKey()] || 0;
+const saved = get('goal', 1000), goal = Number.isSafeInteger(saved) && saved > 0 ? saved : 1000;   // 0 would make every day count, for ever
+const days = get('days', {}) || {}, today = days[dayKey()] || 0;
 const day = new Date(); let streak = 0;
 if (today < goal) day.setDate(day.getDate() - 1);
 while ((days[dayKey(day)] || 0) >= goal) { streak++; day.setDate(day.getDate() - 1); }

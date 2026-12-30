@@ -54,9 +54,10 @@ async function act({op,file,n,words}){
     return {op,n,adding,ok,...before,temp:before.temp||!!book.temporary};
   }
   if(op==='remove'){
-    const b=lib()[n%(lib().length||1)];if(!b)return {op};
-    const body=await libraryBook(b.id).catch(()=>null),went=await removeBook(b,words),still=lib().some(x=>x.id===b.id);
-    return {op,id:b.id,book:body?.words&&key(body),blind:!body?.words,done:went&&!still};
+    // Half of the dialogs were opened earlier: by now the book may be gone, and other books may have come in.
+    const b=words&&window.__asked||lib()[n%(lib().length||1)];window.__asked=lib()[(n+1)%(lib().length||1)];if(!b)return {op};
+    const went=await removeBook(b,words),still=lib().some(x=>x.id===b.id);
+    return {op,id:b.id,done:went&&!still};
   }
 }
 async function run(browser,base,seed){
@@ -73,6 +74,15 @@ async function run(browser,base,seed){
     return p;
   };
   const forget=m=>{for(const k of m.marks.keys())m.marks.set(k,null);m.at=null};
+  const texts=new Map();   // id -> the one text it ever meant
+  const seen=async p=>{
+    const now=await p.evaluate(async()=>{
+      Object.assign(window.__f,{ls:0,idb:0,die:Infinity});
+      const out=[];for(const k of await idb('readonly',s=>s.getAllKeys()))if(String(k).startsWith('book:')){const b=await libraryBook(k.slice(5));if(b)out.push([b.id,b.words.join(' ')])}
+      return out;
+    });
+    for(const [id,t] of now){assert.equal(texts.get(id)??t,t,'an id never changes its text: '+id);texts.set(id,t)}
+  };
   const learn=(r,unsure)=>{   // unsure: the tab died, or the other tab removed books at the same moment
     if(!r)return;
     if(r.op==='import')r.books.forEach((t,i)=>{const m=M(t);if(r.added?.[i]&&!unsure)m.here=true;else if(!m.here)m.here=null});
@@ -99,7 +109,7 @@ async function run(browser,base,seed){
     },FILES[0]);
     Object.assign(M(old.text),{here:true,at:new Set([old.at]),marks:new Map(old.marks.map(k=>[k,true]))});
     await p.close();
-    const tabs=[await open(),await open()];
+    const tabs=[await open(),await open()];await seen(tabs[0]);
     const action=()=>{
       const op=pick(['import','import','import','open','open','move','move','move','move','mark','mark','mark','mark','remove']);
       return {op,n:Math.floor(R()*70),words:R()<.5,file:R()<.3?[pick(FILES),pick(FILES)]:[pick(FILES)]};
@@ -116,6 +126,7 @@ async function run(browser,base,seed){
         const r=await tab.evaluate(act,x.a);await tab.close();tabs[x.t]=null;return {...r,ok:false,done:false,died:true};
       }));
       const removing=results.some(r=>r.op==='remove'),both=results.length>1;
+      for(const r of results)if(r.op==='remove'&&r.id){r.book=texts.get(r.id);r.blind=!r.book}
       // The removal is learned last: whatever else happened to that book in the same moment stays unknown.
       results.sort((a,b)=>(a.op==='remove')-(b.op==='remove'));
       for(const r of results){
@@ -142,6 +153,7 @@ async function run(browser,base,seed){
           assert.deepEqual(left,[],'a retry with working storage must succeed');
         }
       }
+      await seen(tabs[0]);
     }
     for(const t of tabs)await t.close({runBeforeUnload:false});
     p=await open();
