@@ -40,5 +40,26 @@
  },
  "prefsFailed": {
   "message": "Impossible d’enregistrer tes réglages de lecture."
+ },
+ "saveToLibrary": {
+  "message": "Enregistrer dans la bibliothèque"
+ },
+ "savedToLibrary": {
+  "message": "Enregistré dans la bibliothèque"
+ },
+ "handoffExpired": {
+  "message": "Cette page a été transmise il y a trop longtemps. Rouvre-la depuis l’extension."
+ },
+ "handoffMissing": {
+  "message": "Cette page n’est plus disponible."
+ },
+ "handoffBusy": {
+  "message": "Cette page est déjà ouverte dans un autre onglet."
+ },
+ "handoffFailed": {
+  "message": "Le lecteur n’a pas pu ouvrir cette page."
+ },
+ "handoffTryAgain": {
+  "message": "Réessayer"
  }
 }

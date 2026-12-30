@@ -1,15 +1,22 @@
 // Opens the reader over the page (selection, else the article), or in its own tab where pages can't be
 // scripted (PDF viewer, chrome:// pages). The text travels through storage.session under a one-time
-// token, so a web page can never push text into the reader.
+// token, so a web page can never push text into the reader. A payload expires after a few minutes and
+// is consumed only when the reader confirms that it has it.
 const app = path => chrome.runtime.getURL('app/index.html' + path);
+const TTL = 5 * 60 * 1000;
+const TOKEN_KEY = /^sr:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+let claimQueue = Promise.resolve();
+const serial = fn => { const p = claimQueue.then(fn, fn); claimQueue = p.catch(() => {}); return p; };
 
 chrome.runtime.onInstalled.addListener(() => {
+  sweep().catch(() => {});
   if (!chrome.contextMenus) return;
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({id: 'selection', title: chrome.i18n.getMessage('readSelection'), contexts: ['selection']});
     chrome.contextMenus.create({id: 'page', title: chrome.i18n.getMessage('readPage'), contexts: ['page']});
   });
 });
+chrome.runtime.onStartup?.addListener(() => { sweep().catch(() => {}); });
 
 chrome.contextMenus?.onClicked?.addListener((info, tab) => {
   read(tab, info.menuItemId === 'selection' ? 'selection' : 'page', info.selectionText, info.frameId);
@@ -20,14 +27,67 @@ chrome.commands?.onCommand?.addListener((command, tab) => {
 });
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  if (m.type === 'read') read(m.tab, 'auto').finally(() => reply());
-  return true;
+  if (m.type === 'read') { read(m.tab, 'auto').finally(() => reply()); return true; }
+  if (m.type === 'sr-claim') { serial(() => claimHandoff(m.token, m.owner)).then(reply, () => reply({ok: false, error: 'failed'})); return true; }
+  if (m.type === 'sr-confirm') { serial(() => confirmHandoff(m.token, m.owner)).then(reply, () => reply({ok: false})); return true; }
+  if (m.type === 'sr-fail') { serial(() => failHandoff(m.token, m.owner)).then(reply, () => reply({ok: false})); return true; }
+  return false;
 });
 
+async function sweep() {
+  const all = await chrome.storage.session.get(null).catch(() => ({}));
+  const drop = [], now = Date.now();
+  for (const [k, v] of Object.entries(all)) {
+    if (TOKEN_KEY.test(k) && (!v || typeof v !== 'object' || !v.exp || v.exp <= now)) drop.push(k);
+    else if (k.startsWith('sr:claim:') && (!v || !v.exp || v.exp <= now)) drop.push(k);
+    else if (k.startsWith('sr:boot:')) drop.push(k);
+  }
+  if (drop.length) await chrome.storage.session.remove(drop).catch(() => {});
+}
+
 async function hand(payload) {
-  const token = crypto.randomUUID();
-  await chrome.storage.session.set({['sr:' + token]: payload});
+  await sweep();
+  const token = crypto.randomUUID(), exp = Date.now() + TTL;
+  await chrome.storage.session.set({['sr:' + token]: {...payload, exp}});
+  setTimeout(() => {
+    chrome.storage.session.get('sr:' + token).then(got => {
+      const item = got['sr:' + token];
+      if (item && item.exp <= Date.now()) return chrome.storage.session.remove(['sr:' + token, 'sr:claim:' + token]);
+    }).catch(() => {});
+  }, TTL + 1000);
   return token;
+}
+
+async function claimHandoff(token, owner) {
+  const payloadKey = 'sr:' + token, claimKey = 'sr:claim:' + token;
+  const got = await chrome.storage.session.get([payloadKey, claimKey]).catch(() => ({}));
+  const entry = got[payloadKey];
+  if (!entry || typeof entry !== 'object') return {ok: false, error: 'missing'};
+  if (!entry.exp || entry.exp <= Date.now()) {
+    await chrome.storage.session.remove([payloadKey, claimKey]).catch(() => {});
+    return {ok: false, error: 'expired'};
+  }
+  const claim = got[claimKey];
+  if (claim && claim.owner !== owner && claim.exp > Date.now()) return {ok: false, error: 'busy'};
+  await chrome.storage.session.set({[claimKey]: {owner, exp: entry.exp}});
+  return {ok: true, payload: entry};
+}
+
+async function confirmHandoff(token, owner) {
+  const claimKey = 'sr:claim:' + token;
+  const got = await chrome.storage.session.get(claimKey).catch(() => ({}));
+  const claim = got[claimKey];
+  if (!claim || claim.owner !== owner) return {ok: false};
+  await chrome.storage.session.remove(['sr:' + token, claimKey]).catch(() => {});
+  return {ok: true};
+}
+
+async function failHandoff(token, owner) {
+  const claimKey = 'sr:claim:' + token;
+  const got = await chrome.storage.session.get(claimKey).catch(() => ({}));
+  const claim = got[claimKey];
+  if (!claim || claim.owner === owner) await chrome.storage.session.remove(claimKey).catch(() => {});
+  return {ok: true};
 }
 
 async function fetchPdfInTab(tabId) {
@@ -54,6 +114,7 @@ async function fetchPdfInTab(tabId) {
 }
 
 async function read(tab, mode = 'auto', selection = '', frameId) {
+  sweep().catch(() => {});
   const url = tab?.url || '';
   if (/\.pdf($|[?#])/i.test(url)) {
     const b64 = tab?.id ? await fetchPdfInTab(tab.id) : null;
@@ -114,23 +175,33 @@ async function read(tab, mode = 'auto', selection = '', frameId) {
   try {
     await chrome.scripting.executeScript({target: {tabId: tab.id}, func: overlay, args: [app('#embed=' + token)]});
     // If the page's CSP frame-src blocks chrome-extension:// iframes, bridge.js never boots; fall back to a new tab.
-    setTimeout(async () => {
-      const bootKey = 'sr:boot:' + token;
-      const got = await chrome.storage.session.get(bootKey).catch(() => ({}));
-      if (got[bootKey]) {
-        await chrome.storage.session.remove(bootKey).catch(() => {});
-        return;
+    // A bridge that booted claims the token immediately; a slow start therefore never gets a second tab.
+    // A payload that was already confirmed and removed also means the reader has it; never open another tab.
+    (async () => {
+      const deadline = Date.now() + 5000, claimKey = 'sr:claim:' + token, payloadKey = 'sr:' + token;
+      while (Date.now() < deadline) {
+        await new Promise(r => setTimeout(r, 400));
+        const got = await chrome.storage.session.get([claimKey, payloadKey]).catch(() => ({}));
+        if (got[claimKey]) return;   // the reader is alive (loading, loaded or showing its own error)
+        if (!got[payloadKey]) return;   // consumed by the reader, or cleaned up after expiry
       }
-      await chrome.scripting.executeScript({
-        target: {tabId: tab.id},
-        func: () => {
-          document.getElementById('speedready-frame')?.remove();
-          document.documentElement.style.overflow = document.documentElement.dataset.srOverflow ?? '';
-          delete document.documentElement.dataset.srOverflow;
-        },
-      }).catch(() => {});
-      chrome.tabs.create({url: app('#text=' + token), index: tab.index + 1});
-    }, 1200);
+      await serial(async () => {   // no claim can come in between
+        const got = await chrome.storage.session.get([claimKey, payloadKey]).catch(() => ({}));
+        if (got[claimKey] || !got[payloadKey]) return;
+        await chrome.scripting.executeScript({
+          target: {tabId: tab.id},
+          func: () => {
+            document.getElementById('speedready-frame')?.remove();
+            document.documentElement.style.overflow = document.documentElement.dataset.srOverflow ?? '';
+            delete document.documentElement.dataset.srOverflow;
+          },
+        }).catch(() => {});
+        // The tab gets a new token: a late claim from the removed frame finds nothing and cannot block it.
+        const next = await hand(got[payloadKey]);
+        await chrome.storage.session.remove(payloadKey).catch(() => {});
+        chrome.tabs.create({url: app('#text=' + next), index: tab.index + 1});
+      });
+    })();
   } catch (_) {
     chrome.tabs.create({url: app('#text=' + token), index: tab.index + 1});
   }

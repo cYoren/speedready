@@ -40,5 +40,26 @@
  },
  "prefsFailed": {
   "message": "Nie udało się zapisać ustawień czytania."
+ },
+ "saveToLibrary": {
+  "message": "Zapisz w bibliotece"
+ },
+ "savedToLibrary": {
+  "message": "Zapisano w bibliotece"
+ },
+ "handoffExpired": {
+  "message": "Ta strona została przekazana zbyt dawno temu. Otwórz ją ponownie z rozszerzenia."
+ },
+ "handoffMissing": {
+  "message": "Ta strona nie jest już dostępna."
+ },
+ "handoffBusy": {
+  "message": "Ta strona jest już otwarta w innej karcie."
+ },
+ "handoffFailed": {
+  "message": "Czytnik nie mógł otworzyć tej strony."
+ },
+ "handoffTryAgain": {
+  "message": "Spróbuj ponownie"
  }
 }

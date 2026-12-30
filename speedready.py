@@ -8,7 +8,7 @@ drag epub/txt files onto the window to add them to the library
 Lookups are appended to ~/.config/speedready/vocab.tsv, importable into Anki as-is. Unknown words live in unknown.txt (one lemma per line).
 Beginner mode (settings): a gloss in your mother tongue sits above each word; tap the gloss to mark the word learned.
 """
-import bisect,html,json,locale,os,re,shutil,sqlite3,subprocess,sys,threading,time,unicodedata,urllib.error,urllib.parse,urllib.request,wave,zipfile,posixpath
+import bisect,hashlib,html,json,locale,os,re,shutil,sqlite3,subprocess,sys,threading,time,unicodedata,urllib.error,urllib.parse,urllib.request,uuid,wave,zipfile,posixpath
 from html.parser import HTMLParser
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -44,7 +44,7 @@ DEFAULTS={  # change in-app (S) or edit ~/.config/speedready/config.json
  'beginner':False,'native_lang':'en','ui_lang':'en','onboarded':False,'translate_provider':'deepl',
  'gloss_threshold':0,'gloss':'#8ab4f8',
  'noun_gender':True,'masculine':'#6ea8ff','feminine':'#ff7a85','neuter':'#6fd08c',   # German books only: nouns colored by gender (der / die / das)  # beginner mode: mother-tongue gloss above every word you haven't learned yet (offline pack, downloaded once)
- 'analytics':True,                  # anonymous usage events; off = nothing is sent (Settings → Privacy)
+ 'analytics':True,                  # anonymous usage events; off sends nothing and deletes the anonymous id (Settings → Privacy)
 }
 RANGES={'wpm':(50,1500,5),'chunk':(1,8,1),'text_size':(8,60,1),'word_size':(16,160,2),'long_word_len':(4,30,1),'page_words':(50,2000,50),'context_words':(10,200,10),'follow_margin':(0.0,0.49,0.05),'tts_speed':(0.5,2.0,0.05),'gloss_threshold':(0,5000,100)}
 BOOK_PREFS=('wpm','chunk','mode','beginner')
@@ -205,14 +205,107 @@ def tr(lang,key,/,**values):   # positional-only: a message may legitimately hav
     text=TEXT.get(lang,TEXT['en']).get(key,TEXT['en'].get(key,key.replace('_',' ')))
     return text.format(**values) if values else text
 def atomic_text(path,text):
-    tmp=path.with_suffix(path.suffix+'.tmp')
-    with tmp.open('w') as f:f.write(text);f.flush();os.fsync(f.fileno())
-    tmp.replace(path)
-    fd=None
-    try:fd=os.open(path.parent,os.O_RDONLY|os.O_DIRECTORY);os.fsync(fd)
-    except OSError:pass
-    finally:
-        if fd is not None:os.close(fd)
+    tmp=path.with_name(path.name+'.'+uuid.uuid4().hex+'.tmp')
+    try:
+        with tmp.open('wb' if isinstance(text,(bytes,bytearray)) else 'w') as f:f.write(text);f.flush();os.fsync(f.fileno())
+        tmp.replace(path)
+        fd=None
+        try:fd=os.open(path.parent,os.O_RDONLY|os.O_DIRECTORY);os.fsync(fd)
+        except OSError:pass
+        finally:
+            if fd is not None:os.close(fd)
+    except Exception:
+        try:tmp.unlink(missing_ok=True)
+        except OSError:pass
+        raise
+def read_config(path=None):
+    """Load config.json. A missing file or missing analytics choice is never chosen (on by default).
+    An unreadable file, or an analytics choice that is not a boolean, counts as off until it can be
+    read, and the unreadable text is backed up before defaults are used."""
+    path=path or CFG_FILE;cfg=dict(DEFAULTS);raw=None
+    if path.exists():
+        try:
+            raw=path.read_bytes();data=json.loads(raw.decode('utf-8'))
+            if not isinstance(data,dict):raise ValueError('not an object')
+            cfg.update(data)
+            if 'analytics' in data and not isinstance(data['analytics'],bool):
+                cfg['analytics']=False
+                try:
+                    bak=path.with_name(path.name+'.bak')
+                    if not bak.exists():atomic_text(bak,raw)
+                except Exception:pass
+        except Exception:
+            try:
+                if raw is not None:
+                    bak=path.with_name(path.name+'.bak')
+                    if not bak.exists():atomic_text(bak,raw)
+            except Exception:pass
+            cfg=dict(DEFAULTS);cfg['analytics']=False
+    return cfg
+PACK_TABLES={'meta','forms','gloss','freq'}
+HTTP_UA={'User-Agent':'Speedready/1.0 (https://github.com/cYoren/speedready)'}
+def unique_part(path):
+    return path.with_name(f'.{path.name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex}.part')
+def stream_download(url,dest,progress=None,limit=None,timeout=30):
+    """Download to a file, checking Content-Length when the server sends one. Returns (bytes, sha256 hex)."""
+    req=urllib.request.Request(url,headers=HTTP_UA)
+    got=0;expected=None;h=hashlib.sha256()
+    with urllib.request.urlopen(req,timeout=timeout) as r, open(dest,'wb') as f:
+        cl=r.headers.get('Content-Length')
+        expected=int(cl) if cl and cl.isdigit() else None
+        while True:
+            chunk=r.read(1<<16)
+            if not chunk:break
+            got+=len(chunk)
+            if limit and got>limit:raise ValueError('file exceeds size limit')
+            f.write(chunk);h.update(chunk)
+            if progress:progress(got,expected)
+        f.flush();os.fsync(f.fileno())
+    if expected is not None and got!=expected:raise OSError('incomplete download')
+    if got==0:raise OSError('empty download')
+    return got,h.hexdigest()
+def fetch_published_sha256(url):
+    """The .sha256 sidecar when the release publishes one; None for older releases without it."""
+    req=urllib.request.Request(url+'.sha256',headers=HTTP_UA)
+    try:
+        with urllib.request.urlopen(req,timeout=15) as r:text=r.read(256).decode('ascii','replace').strip()
+    except urllib.error.HTTPError as e:
+        if e.code in(403,404,410):return None
+        raise
+    token=(text.split() or [''])[0].lower()
+    if not re.fullmatch(r'[0-9a-f]{64}',token):raise ValueError('published checksum is malformed')
+    return token
+def validate_pack(path,src=None,tgt=None):
+    """A complete, readable gloss pack: SQLite header, required tables, integrity check and meta built marker."""
+    p=Path(path)
+    try:
+        if not p.is_file() or p.stat().st_size<100:return False
+        with p.open('rb') as f:
+            if f.read(16)!=b'SQLite format 3\x00':return False
+        db=sqlite3.connect(p.resolve().as_uri()+'?mode=ro',uri=True)
+        try:
+            tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not PACK_TABLES<=tables:return False
+            if db.execute('PRAGMA integrity_check').fetchone()[0]!='ok':return False
+            meta=dict(db.execute('SELECT key,value FROM meta'))
+            if not meta.get('built'):return False
+            if src and meta.get('src') and meta['src']!=src:return False
+            if tgt and meta.get('tgt') and meta['tgt']!=tgt:return False
+            return True
+        finally:db.close()
+    except Exception:return False
+def validate_voice_file(path,ext):
+    p=Path(path)
+    try:
+        size=p.stat().st_size
+        if size<16:return False
+        if ext.endswith('.json'):
+            data=json.loads(p.read_text(encoding='utf-8'))
+            return isinstance(data,dict) and bool(data)
+        with p.open('rb') as f:head=f.read(64)
+        if head.lstrip().startswith(b'<'):return False   # an HTML error page, not a model
+        return size>1024
+    except Exception:return False
 def normalize_book_state(raw):return {'position':raw} if isinstance(raw,int) else dict(raw or {})
 def library_entries(pos):
     """Every book ever opened, newest first. positions.json is already the library; '_last' is a
@@ -467,14 +560,34 @@ class TTS:
         s.voices={};s.rate={};s.proc=None;s.lock=threading.Lock();VOICES.mkdir(parents=True,exist_ok=True)
         for f in VOICES.glob('ra-*.wav'):f.unlink()
         s.player=next((p for p in(['pw-play'],['paplay'],['aplay','-q'],['ffplay','-nodisp','-autoexit','-loglevel','quiet']) if shutil.which(p[0])),None)
+    def _download_voice(s,name,ext,sub):
+        dest=VOICES/(name+ext);tmp=unique_part(dest)
+        try:
+            stream_download(f'https://huggingface.co/rhasspy/piper-voices/resolve/main/{sub}/{name}{ext}',tmp)
+            if not validate_voice_file(tmp,ext):raise OSError('downloaded voice is damaged')
+            os.replace(tmp,dest)
+        finally:
+            try:tmp.unlink(missing_ok=True)
+            except OSError:pass
     def voice(s,name,status):
         if name in s.voices:return s.voices[name]
         from piper import PiperVoice
         loc,who,q=name.split('-',2);sub=f'{loc.split("_")[0]}/{loc}/{who}/{q}'
         for ext in('.onnx','.onnx.json'):
             f=VOICES/(name+ext)
-            if not f.exists():status(f'downloading voice {name}…');urllib.request.urlretrieve(f'https://huggingface.co/rhasspy/piper-voices/resolve/main/{sub}/{name}{ext}',f)
-        s.voices[name]=PiperVoice.load(str(VOICES/(name+'.onnx')));return s.voices[name]
+            if f.exists() and not validate_voice_file(f,ext):
+                try:f.unlink()
+                except OSError:pass
+            if not f.exists():status(f'downloading voice {name}…');s._download_voice(name,ext,sub)
+        try:s.voices[name]=PiperVoice.load(str(VOICES/(name+'.onnx')))
+        except Exception:
+            # the model failed to load although the quick checks passed: treat it as damaged and fetch once more
+            for ext in('.onnx','.onnx.json'):
+                try:(VOICES/(name+ext)).unlink()
+                except OSError:pass
+                status(f'downloading voice {name}…');s._download_voice(name,ext,sub)
+            s.voices[name]=PiperVoice.load(str(VOICES/(name+'.onnx')))
+        return s.voices[name]
     def synth(s,text,name,status,scale=1.0):
         """-> (wav path, seconds). Cached per text+speed."""
         from piper import SynthesisConfig
@@ -520,22 +633,41 @@ class Gloss:
         s.src,s.tgt=src,tgt;s.path=Path(path) if path else PACKS/f'gloss-{src}-{tgt}.sqlite';s.learned_file=DIR/f'learned-{src}-{tgt}.txt'
         s.learned=set(s.learned_file.read_text().split()) if s.learned_file.exists() else set();s.cache={};s.db=None
         s.error=None;s.progress=''
-        if s.path.exists():s.db=sqlite3.connect(s.path,check_same_thread=False)
-        elif src not in dict(LANGUAGES) or tgt not in dict(LANGUAGES):s.error='pack_none_published'
-        else:threading.Thread(target=s.fetch,args=(status,on_change),daemon=True).start()
+        if s.path.exists():
+            if validate_pack(s.path,src,tgt):s.db=sqlite3.connect(s.path,check_same_thread=False)
+            else:
+                # damaged file already on disk: keep it aside and load the pack again
+                try:
+                    bad=s.path.with_name(s.path.name+'.damaged');os.replace(s.path,bad)
+                except OSError:
+                    try:s.path.unlink()
+                    except OSError:pass
+        if not s.db:
+            if src not in dict(LANGUAGES) or tgt not in dict(LANGUAGES):s.error='pack_none_published'
+            else:threading.Thread(target=s.fetch,args=(status,on_change),daemon=True).start()
     @property
     def pair(s):return f'{s.src.upper()}→{s.tgt.upper()}'
     def fetch(s,status,on_change):
-        PACKS.mkdir(parents=True,exist_ok=True);tmp=s.path.with_suffix('.part')
+        PACKS.mkdir(parents=True,exist_ok=True);tmp=unique_part(s.path)
         def note(pct=''):s.progress=pct;status(f'downloading {s.pair} dictionary…{pct}');GLib.idle_add(on_change)
         try:
-            note()  # every 64th block: a 33MB pack is ~4000 callbacks, and each one costs a main-loop hop
-            urllib.request.urlretrieve(PACK_URL.format(src=s.src,tgt=s.tgt),tmp,lambda n,b,t:t>0 and n%64==0 and note(f' {n*b*100//t}%'))
-            tmp.rename(s.path);s.db=sqlite3.connect(s.path,check_same_thread=False);s.progress='';status('')
+            note()  # report progress every few percent, not on every network block
+            url=PACK_URL.format(src=s.src,tgt=s.tgt)
+            expected_hash=fetch_published_sha256(url)
+            last=[-1]
+            def progress(got,total):
+                if not total:return
+                pct=got*100//total
+                if pct//5!=last[0]//5 or got==total:last[0]=pct;note(f' {pct}%')
+            got,digest=stream_download(url,tmp,progress=progress)
+            if expected_hash and digest!=expected_hash:raise OSError('download checksum mismatch')
+            if not validate_pack(tmp,s.src,s.tgt):raise OSError('downloaded dictionary is damaged or incomplete')
+            os.replace(tmp,s.path)
+            s.db=sqlite3.connect(s.path,check_same_thread=False);s.progress='';status('')
             posthog and posthog.track('pack_downloaded',pack=f'{s.src}-{s.tgt}')   # the language pair, never what is in it
         except Exception as e:
             s.error=pack_error(e);s.progress=''
-            try:tmp.unlink(missing_ok=True)   # urlretrieve leaves the partial behind
+            try:tmp.unlink(missing_ok=True)
             except OSError:pass
             status(f'no {s.pair} dictionary: {s.error}')
         GLib.idle_add(on_change)              # success or failure, the banner needs to hear about it
@@ -719,7 +851,7 @@ class PageView(Gtk.Box):
 class Win(Adw.ApplicationWindow):
     def __init__(s,app,path):
         super().__init__(application=app,title='Speedready',default_width=1100,default_height=760,icon_name=APP_ID)
-        s.cfg={**DEFAULTS,**(json.loads(CFG_FILE.read_text()) if CFG_FILE.exists() else {})}
+        s.cfg=read_config()
         s.pos=json.loads(POS_FILE.read_text()) if POS_FILE.exists() else {}
         s.bookmarks=json.loads(BOOKMARKS.read_text()) if BOOKMARKS.exists() else {}
         s.seen={l.split('\t')[1].lower() for l in VOCAB.read_text().splitlines() if '\t' in l and not l.startswith('#')} if VOCAB.exists() else set()
@@ -1385,8 +1517,9 @@ class Win(Adw.ApplicationWindow):
                 'Deutsch':('noun_gender','masculine','feminine','neuter'),
                 s.t('privacy'):('analytics',)}
         def upd(k,v):
-            s.cfg[k]=v;s.write_cfg();k in BOOK_PREFS and s.save_later();k in('beginner','native_lang') and s.setup_gloss();k=='ui_lang' and s.refresh_ui_text();s.apply()
-            k=='analytics' and not v and s.ph and s.ph.opt_out()   # last event, then nothing at all
+            s.cfg[k]=v
+            if k=='analytics' and not v and s.ph:s.ph.opt_out()   # first: the anonymous id goes even when the settings file cannot be written
+            s.write_cfg();k in BOOK_PREFS and s.save_later();k in('beginner','native_lang') and s.setup_gloss();k=='ui_lang' and s.refresh_ui_text();s.apply()
         for gname,keys in groups.items():
             g=Adw.PreferencesGroup(title=gname);page.add(g)
             for k in keys:

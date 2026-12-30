@@ -40,5 +40,26 @@
  },
  "prefsFailed": {
   "message": "Kunde inte spara dina läsinställningar."
+ },
+ "saveToLibrary": {
+  "message": "Spara i biblioteket"
+ },
+ "savedToLibrary": {
+  "message": "Sparad i biblioteket"
+ },
+ "handoffExpired": {
+  "message": "Den här sidan skickades för länge sedan. Öppna den igen från tillägget."
+ },
+ "handoffMissing": {
+  "message": "Den här sidan finns inte längre."
+ },
+ "handoffBusy": {
+  "message": "Den här sidan är redan öppen i en annan flik."
+ },
+ "handoffFailed": {
+  "message": "Läsaren kunde inte öppna den här sidan."
+ },
+ "handoffTryAgain": {
+  "message": "Försök igen"
  }
 }

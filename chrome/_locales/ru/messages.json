@@ -40,5 +40,26 @@
  },
  "prefsFailed": {
   "message": "Не удалось сохранить настройки чтения."
+ },
+ "saveToLibrary": {
+  "message": "Сохранить в библиотеку"
+ },
+ "savedToLibrary": {
+  "message": "Сохранено в библиотеке"
+ },
+ "handoffExpired": {
+  "message": "Эта страница была передана слишком давно. Откройте её снова из расширения."
+ },
+ "handoffMissing": {
+  "message": "Эта страница больше недоступна."
+ },
+ "handoffBusy": {
+  "message": "Эта страница уже открыта в другой вкладке."
+ },
+ "handoffFailed": {
+  "message": "Читалка не смогла открыть эту страницу."
+ },
+ "handoffTryAgain": {
+  "message": "Повторить"
  }
 }

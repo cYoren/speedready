@@ -10,7 +10,7 @@ ready and then show a page of blank glosses. So every build is measured against 
 actually meets (the top of the frequency list) and anything under --min-coverage is left unpublished,
 which makes the app say "none published for this pair yet" - true, and actionable.
 """
-import argparse,concurrent.futures,sqlite3,subprocess,sys,time
+import argparse,concurrent.futures,hashlib,sqlite3,subprocess,sys,time
 from pathlib import Path
 
 sys.path.insert(0,str(Path(__file__).parent))
@@ -92,7 +92,12 @@ def main():
                     '--notes','Offline dictionaries for beginner mode, one per language pair. Built by tools/release_packs.py from '
                               'English Wiktionary and each language\'s own Wiktionary edition (kaikki.org), and hermitdave/FrequencyWords. '
                               'No non-commercial datasets are included. Downloaded by the app on first use.'],capture_output=True)  # already exists -> fine
-    r=subprocess.run(['gh','release','upload','packs','--repo',a.upload,'--clobber',*map(str,packs)])
+    sidecars=[]
+    for pack in packs:
+        digest=hashlib.sha256(pack.read_bytes()).hexdigest()
+        side=pack.with_name(pack.name+'.sha256');side.write_text(f'{digest}  {pack.name}\n')
+        sidecars.append(side)
+    r=subprocess.run(['gh','release','upload','packs','--repo',a.upload,'--clobber',*map(str,packs+sidecars)])
     return r.returncode
 
 if __name__=='__main__':sys.exit(main())

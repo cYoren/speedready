@@ -40,5 +40,26 @@
  },
  "prefsFailed": {
   "message": "Non è stato possibile salvare le impostazioni di lettura."
+ },
+ "saveToLibrary": {
+  "message": "Salva nella biblioteca"
+ },
+ "savedToLibrary": {
+  "message": "Salvato nella biblioteca"
+ },
+ "handoffExpired": {
+  "message": "Questa pagina è stata passata troppo tempo fa. Aprila di nuovo dall’estensione."
+ },
+ "handoffMissing": {
+  "message": "Questa pagina non è più disponibile."
+ },
+ "handoffBusy": {
+  "message": "Questa pagina è già aperta in un’altra scheda."
+ },
+ "handoffFailed": {
+  "message": "Il lettore non è riuscito ad aprire questa pagina."
+ },
+ "handoffTryAgain": {
+  "message": "Riprova"
  }
 }

@@ -1,4 +1,4 @@
-<!-- Status: current. Last verified: 2026-12-25 (classification against repo at 6d7bf03, live stores and consoles not rechecked). Owner: this file owns user-facing behaviour, install and checks; versions, store status and the shipped language pair are owned elsewhere, see AGENTS.md. -->
+<!-- Status: current. Last verified: 2026-12-29 (usage data, privacy and local checks against current main; live stores and consoles not rechecked). Owner: this file owns user-facing behaviour, install and checks; versions, store status and the shipped language pair are owned elsewhere, see AGENTS.md. -->
 
 # Speedready
 
@@ -234,7 +234,15 @@ Additional local checks:
 cd ~/Projects/speedready
 node tests/catalog.cjs
 node tests/downloads.cjs
+python3 tools/stamp_sw.py --check
+node tests/state_web.cjs        # needs PLAYWRIGHT_MODULE and CHROMIUM
+node tests/issue33_web.cjs      # needs PLAYWRIGHT_MODULE and CHROMIUM
+python3 tools/build_chrome.py && node tests/extension_handoff.mjs   # CHROMIUM, temporary profile
 ```
+
+The desktop download checks are in `tests/test_desktop_downloads.py` and run with
+`python3 -m unittest discover -s tests -q`; `tests/test_sw_cache.py` fails when `web/` changed
+without running `python3 tools/stamp_sw.py`.
 
 `tests/browser_audit.cjs` exercises synthetic imports, long-book reading, storage
 failures, keyboard and touch controls, both themes, accessibility, and offline reopening.
@@ -250,17 +258,25 @@ halfway, then checks that no book, place or bookmark was lost. It prints its see
 
 ## Usage data
 
-Anonymous product events go to PostHog (PostHog, Inc., USA): a screen opening, a finished
-reading session as a speed range and a length range, the format of an imported book, the name
-of a downloaded dictionary pair, and the interface language. Never a book title, a file name,
-read text, a looked-up word or a URL. Settings → Privacy → *Share anonymous usage data* turns
-it off, in every interface language; the Chrome, Firefox and Safari extensions send nothing
-(their build ships the module with an empty key).
+Anonymous product events go to PostHog (PostHog, Inc., USA): opening the app, the Linux
+first-run language choice, a finished reading session as a speed range, a length range and the
+reading mode, a first value event, importing a book with its format (and on the website,
+Android and iOS whether it came from a file, Gutenberg or a link), the name of a downloaded
+dictionary pair, and the platform, app version and interface language. Never a book title, a file name, read text, a looked-up word, your progress
+or a URL. Usage statistics are on by default. Settings → Privacy → *Share anonymous usage data*
+turns them off in every interface language: switching off sends no further event, not even a last
+one, and deletes the anonymous id; switching on again creates a new id. An unreadable choice
+counts as off until it can be read. The Chrome, Firefox and Safari extensions send nothing
+(their build ships the module with an empty key). The privacy page says the same in user-facing
+words.
 
 The sender lives in two files, one per platform: `web/posthog.js` for the website, Android and
 iOS (they run the same page), and `posthog.py` for the desktop reader. Empty the key constant in
 either one and that platform stops sending; resetting the project API key in PostHog rejects
-every installed build at once. The desktop state (anonymous id) is `~/.config/speedready/analytics.json`.
+every installed build at once. The desktop state (anonymous id) is `~/.config/speedready/analytics.json`,
+written to a temporary name and renamed; an unreadable file is backed up as `analytics.json.bak`.
+The desktop choice lives in `~/.config/speedready/config.json`; an unreadable config or choice
+counts as off and is backed up as `config.json.bak`.
 
 ```bash
 /usr/bin/python3 tests/test_posthog.py     # empty key, opt-out, and no free-form property

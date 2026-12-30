@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -9,6 +10,27 @@ import speedready as app
 
 
 class CoreTests(unittest.TestCase):
+    def test_read_config_defaults_on_and_unreadable_choice_is_off_with_backup(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'config.json'
+            self.assertTrue(app.read_config(p)['analytics'],'never chosen defaults on')
+            p.write_text(json.dumps({'analytics':False,'wpm':250}))
+            cfg=app.read_config(p);self.assertFalse(cfg['analytics']);self.assertEqual(cfg['wpm'],250)
+            p.write_text('{broken')
+            cfg=app.read_config(p);self.assertFalse(cfg['analytics'],'unreadable config counts as off')
+            self.assertTrue((Path(d)/'config.json.bak').exists(),'unreadable config kept before defaults')
+            self.assertEqual((Path(d)/'config.json.bak').read_text(),'{broken')
+            p.write_text(json.dumps({'analytics':'sometimes'}))
+            (Path(d)/'config.json.bak').unlink()
+            cfg=app.read_config(p);self.assertFalse(cfg['analytics'],'invalid choice counts as off')
+            self.assertEqual((Path(d)/'config.json.bak').read_text(),'{"analytics": "sometimes"}')
+
+    def test_read_config_invalid_utf8_is_backed_up_and_off(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'config.json';p.write_bytes(b'\xff\xfe{bad')
+            cfg=app.read_config(p)
+            self.assertFalse(cfg['analytics'])
+            self.assertEqual((Path(d)/'config.json.bak').read_bytes(),b'\xff\xfe{bad')
     def test_legacy_position_is_migrated(self):
         self.assertEqual(app.normalize_book_state(123), {'position': 123})
         state={'position':42,'wpm':275,'mode':'rsvp'}
