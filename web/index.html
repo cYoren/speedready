@@ -1515,7 +1515,10 @@ function readingSnapshot(){
 // Every write that belongs to a book goes through here. `write` returns the names of what storage refused.
 async function changeBook(book,key,write){
   if(!book||book.temporary)return true;
-  const failed=await withStateLock(async()=>!await stillStored(book)?[]:moveOldPlaces(book)?write():['what_position','what_bookmarks']);
+  const failed=await withStateLock(async()=>{
+    const there=await stillStored(book);
+    return there===false?[]:there&&moveOldPlaces(book)?write():['what_position','what_bookmarks'];
+  });
   if(failed.length)notSaved(failed,()=>changeBook(book,key,write),key);else nowSaved(key);
   return !failed.length;
 }
@@ -1579,10 +1582,10 @@ async function flushDays(){
   return run;
 }
 function countRead(){updateDayCounters();return flushDays()}
-function saveSync(){   // closing the page cannot wait for a lock: merge newest-wins by timestamp and count once
+function saveSync(){   // closing the page cannot wait for a lock: only the place, newest wins, and never the move of old places
   if(S.wiping)return;
   const state=readingSnapshot(),book=state.book;
-  if(book&&!book.temporary&&(listed(book.id)||book.unlisted)&&moveOldPlaces(book)){writePosition(state);writePrefs(state)}
+  if(book&&!book.temporary&&(listed(book.id)||book.unlisted)&&placesMoved(book)){writePosition(state);writePrefs(state)}
   if(S.readNow){
     const delta=S.readNow,d=LS.get('days',{}),k=dayKey(),before=d[k]||0;S.readNow=0;
     if(LS.set('days',Object.assign(d,{[k]:before+delta})))updateDayCounters();
@@ -1619,9 +1622,9 @@ function storedPlaces(book){
   const at=i=>TextClean.remap(book.old2new,book.words.length,i);
   return {pos:pos===null?null:at(pos),marks:[...new Set(marks.map(at))]};
 }
-function moveOldPlaces(book){
-  const id=book.id,moved=LS.get('clean:'+id,false);
-  if(moved===true||!moved&&!book.old2new)return true;
+function placesMoved(book){const moved=LS.get('clean:'+book.id,false);return moved===true||!moved&&!book.old2new}
+function moveOldPlaces(book){   // under the lock
+  const id=book.id;if(placesMoved(book))return true;
   const {pos,marks}=storedPlaces(book);
   if(['clean:','pos:','marks:'].some(k=>LS.unreadable.has(k+id)))return false;
   return LS.set('clean:'+id,[pos,marks])&&(pos===null||LS.set('pos:'+id,pos))&&LS.set('marks:'+id,marks)&&LS.set('clean:'+id,true);
@@ -1984,12 +1987,11 @@ const lib=()=>LS.get('library',[]);
 const starterBook=async()=>Object.assign(await fetchJSON(S.bundle.starter),{id:'starter'});
 const libraryBook=id=>idb('readonly',s=>s.get('book:'+id));
 const listed=id=>id==='starter'||lib().some(b=>b.id===id);
-async function stillStored(book){
-  book.unlisted=false;
-  if(listed(book.id))return true;
-  const there=await idb('readonly',s=>s.getKey('book:'+book.id)).then(k=>k!==undefined,()=>true);
-  if(there)book.unlisted=true;   // stored, but the list could not take it yet
-  else book.temporary=true;      // removed in another tab: nothing about it may be stored
+async function stillStored(book){   // true, false, or null: cannot tell now, so nothing is written
+  if(book.id==='starter')return true;
+  const there=await idb('readonly',s=>s.getKey('book:'+book.id)).then(k=>k!==undefined,()=>listed(book.id)||null);
+  book.unlisted=!!there&&!listed(book.id);   // stored, but the list could not take it yet
+  if(there===false)book.temporary=true;      // removed in another tab: nothing about it may be stored
   return there;
 }
 function listBooks(books){   // under the lock
@@ -2214,12 +2216,11 @@ addEventListener('storage',e=>{
     try{speechSynthesis&&speechSynthesis.cancel()}catch{}
     location.reload();return;
   }
-  if(e.key==='sr:library'&&S.book)leaveIfRemoved(S.book,e.newValue);
+  if(e.key==='sr:library'&&S.book)leaveIfRemoved(S.book);
 });
-async function leaveIfRemoved(book,list){   // another tab changed the library
+async function leaveIfRemoved(book){   // another tab changed the library
   buildLibrary();
-  if(book.temporary||book.id==='starter')return;
-  if(String(list).includes(JSON.stringify(book.id)))book.unlisted=false;else await stillStored(book);
+  if(!book.temporary)await stillStored(book);
 }
 // A book opened from another app ("Open with" on Android): the shell serves it at shared-file until it is taken
 async function openShared(){

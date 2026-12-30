@@ -114,8 +114,12 @@ async function run(browser,base,seed){
       const op=pick(['import','import','import','open','open','move','move','move','move','mark','mark','mark','mark','remove']);
       return {op,n:Math.floor(R()*70),words:R()<.5,file:R()<.3?[pick(FILES),pick(FILES)]:[pick(FILES)]};
     };
-    for(let step=0;step<20;step++){
-      const bad=R()<.45,plan=[0,1].filter(()=>R()<.75).map(t=>({t,a:action(),die:R()<.25?Math.floor(R()*7):null}));
+    const steps=R()<.4?2:20;   // short runs check the released book before later actions move or remove it
+    for(let step=0;step<steps;step++){
+      const bad=R()<.45;
+      let plan=[0,1].filter(()=>R()<.75).map(t=>({t,a:action(),die:R()<.25?Math.floor(R()*7):null}));
+      // The first write to the released book also converts its places: often die in the middle of that.
+      if(!step&&R()<.6)plan=[{t:0,a:{...action(),op:'mark'},die:Math.floor(R()*7)}];
       const f=()=>({ls:bad?pick([0,.4,1]):0,idb:bad?pick([0,.3,1]):0,seed:1+Math.floor(R()*1e9)});
       log.push(...plan.map(x=>`${step} tab${x.t} ${x.a.op} ${x.a.op==='import'?x.a.file.map(y=>y.text[5]):x.a.n}${x.die===null?'':' dies after '+x.die}${bad?' (faults)':''}`));
       const results=await Promise.all(plan.map(async x=>{
@@ -140,7 +144,8 @@ async function run(browser,base,seed){
         if(r.op==='remove'&&r.blind)for(const m of model.values()){m.here=null;forget(m)}
       }
       // A removal that was cut short leaves the book in the list, where it can be finished. It never hides a stored text.
-      const cut=results.find(r=>r.died&&r.op==='remove'&&r.id),alive=tabs.find(Boolean);
+      // (An import in the same step may have stored that text again, and its refused list entry waits for a retry.)
+      const cut=!results.some(r=>r.op==='import')&&results.find(r=>r.died&&r.op==='remove'&&r.id),alive=tabs.find(Boolean);
       if(cut&&alive)assert.ok(await alive.evaluate(async id=>{
         Object.assign(window.__f,{ls:0,idb:0,die:Infinity});return withStateLock(async()=>listed(id)||!await libraryBook(id));
       },cut.id),'an interrupted removal hides a stored book');

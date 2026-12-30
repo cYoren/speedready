@@ -118,6 +118,15 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
         return [Object.keys(localStorage).filter(k=>/^sr:(pos|marks|prefs|clean):f:/.test(k)),(await libraryBook(lib()[0].id)).lang];
       });
       assert.deepEqual(recreated[0],[]);assert.notEqual(recreated[1],'fr');
+      // Removed elsewhere while this tab cannot read the texts: nothing is written on a guess.
+      const guess=await p.evaluate(async()=>{
+        const b=await saveBook(textToBook('nine ten eleven twelve','Gone','f:gone.txt:22'));await loadBook(b);await stillStored(b);
+        await idb('readwrite',s=>s.delete('book:'+b.id));LS.set('library',lib().filter(x=>x.id!==b.id));
+        const get=IDBObjectStore.prototype.getKey;IDBObjectStore.prototype.getKey=()=>{throw Error('busy')};
+        S.i=2;show();const ok=await save();IDBObjectStore.prototype.getKey=get;
+        return [ok,await retryUnsaved(),b.temporary,Object.keys(localStorage).filter(k=>k.includes('f:gone'))];
+      });
+      assert.deepEqual(guess,[false,true,true,[]]);
       checks.push('an unlisted book saves and retries; a removed one is never written again');
       await ctx.close();
     }
@@ -575,8 +584,8 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       const {ctx,p,errors}=await fresh();
       const got=await p.evaluate(async refuse=>{
         const book=textToBook('One two three four five six seven.','Old book','f:old.txt:32');
-        book.old2new=[0,1,1,3,4,5,5,6];const {id}=await saveBook(book);
-        LS.set('pos:'+id,2);LS.set('marks:'+id,[2]);
+        book.old2new=[0,0,1,2,3,4,5,6];const {id}=await saveBook(book);   // 3 -> 2, and a second conversion would give 1
+        LS.set('pos:'+id,3);LS.set('marks:'+id,[3]);
         const set=Storage.prototype.setItem;let calls=0;
         Storage.prototype.setItem=function(k,v){
           if(refuse==='clean2'?k==='sr:clean:'+id&&v==='true':k==='sr:'+refuse+':'+id)throw Error('quota');
@@ -591,7 +600,7 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
         await loadBook(await libraryBook(id));
         return [shown,ok,again,retried,[S.i,S.bookmarks],[LS.get('pos:'+id),LS.get('marks:'+id),LS.get('clean:'+id,false)]];
       },refuse);
-      assert.deepEqual(got,[[1,[1]],false,[1,[1]],true,[1,[1,4]],[1,[1,4],true]],refuse);
+      assert.deepEqual(got,[[2,[2]],false,[2,[2]],true,[2,[2,4]],[2,[2,4],true]],refuse);
       assert.deepEqual(errors,[]);
       await ctx.close();
     }
@@ -664,12 +673,18 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       const {ctx,p,errors}=await fresh();
       const id=await p.evaluate(async()=>{
         const book=textToBook('One two three four five six seven.','Twin book','f:twin.txt:32');
-        book.old2new=[0,1,1,3,4,5,5,6];const {id}=await saveBook(book);
-        LS.set('pos:'+id,2);LS.set('marks:'+id,[2]);return id;
+        book.old2new=[0,0,1,2,3,4,5,6];const {id}=await saveBook(book);
+        LS.set('pos:'+id,3);LS.set('marks:'+id,[3]);return id;
       });
       const b=await ctx.newPage();await b.goto(base);await waitBoot(b);
       await Promise.all([[p,3],[b,5]].map(([tab,at])=>tab.evaluate(async([id,at])=>{await loadBook(await libraryBook(id));await setBookmarkAt(at,true)},[id,at])));
-      assert.deepEqual(await p.evaluate(id=>[LS.get('pos:'+id),LS.get('marks:'+id).sort(),LS.get('clean:'+id,false)],id),[1,[1,3,5],true]);
+      assert.deepEqual(await p.evaluate(id=>[LS.get('pos:'+id),LS.get('marks:'+id).sort(),LS.get('clean:'+id,false)],id),[2,[2,3,5],true]);
+      // Closing a tab has no lock, so it never converts: that could overwrite what another tab writes at that moment.
+      assert.deepEqual(await p.evaluate(async id=>{
+        await loadBook(await libraryBook(id));await save();
+        LS.remove('clean:'+id);LS.set('pos:'+id,3);LS.set('marks:'+id,[3]);S.i=5;S.posAt=Date.now()+9;saveSync();
+        return [LS.get('pos:'+id),LS.get('marks:'+id),LS.get('clean:'+id,false)];
+      },id),[3,[3],false]);
       const temp=await p.evaluate(async()=>{
         const t=textToBook('Temporary book text here.','Temp','ext:ephemeral');t.temporary=true;
         await loadBook(t,0);S.wpm=444;S.i=2;show();await save();saveSync();
