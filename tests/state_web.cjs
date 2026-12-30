@@ -83,6 +83,28 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       assert.deepEqual([result,recreated],[[true,[1,3]],[]]);
       await ctx.close();
     }
+    {
+      const {ctx,p}=await fresh();
+      const got=await p.evaluate(async()=>{
+        for(const k of ['goal','wpm','size'])localStorage.setItem('sr:'+k,'0');
+        localStorage.setItem('sr:prefs:bad','{"wpm":0}');
+        const settings=[goal(),LS.get('wpm',120),LS.get('size',19),LS.get('prefs:bad',{}).wpm??null];
+        localStorage.removeItem('sr:goal');
+        const b=textToBook('one two three four','Private','f:private.txt:19');
+        await saveBook(b);
+        LS.set('library',lib().map(({generation,...entry})=>entry));
+        await loadBook(b);S.i=2;await save();await toggleBookmark();
+        const state=[LS.get(bookKey(),null),LS.get(marksKey(),[])];
+        const set=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(k,v){if(k==='sr:library')throw Error('quota');return set.call(this,k,v)};
+        await removeBook(b,false);Storage.prototype.setItem=set;
+        const intact=!!await libraryBook(b.id)&&!S.book.temporary;
+        await removeBook(b,false);
+        return [settings,state,intact,localStorage.getItem('sr:removed:library')?.includes(b.id)??false];
+      });
+      assert.deepEqual(got,[[1000,120,19,null],[2,[2]],true,false]);
+      await ctx.close();
+    }
     // 1. Damaged stored data: copied to a backup first, told once, readable parts survive.
     {
       const {ctx,p,errors}=await fresh();
@@ -134,6 +156,9 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       assert.ok(/bookmarks/.test(v.notice),v.notice);
       assert.ok(v.actions.some(x=>/Try again/.test(x)),v.actions);
       assert.ok(!/Bookmark|Marcar/.test(v.toast)||v.toast==='','no success toast before write');
+      await p.locator('#notice-actions button',{hasText:'Try again'}).first().click();
+      await p.waitForFunction(()=>!document.querySelector('#notice-actions button').disabled);
+      assert.equal(await p.evaluate(()=>noticeQueue.length),0);
       await p.evaluate(()=>{Storage.prototype.setItem=window.__realSet;S.i=20;S.shown=20;show(false)});
       await p.locator('#notice-actions button',{hasText:'Try again'}).first().click();
       await p.waitForFunction(()=>LS.get('marks:starter',[]).includes(5),null,{polling:100});

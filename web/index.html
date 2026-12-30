@@ -810,12 +810,16 @@ const LS=(()=>{
     k==='learned'||k==='unknown'||k==='vocab'||k.startsWith('removed:vocab')||k.startsWith('removed:learned')||k.startsWith('removed:unknown')?'what_words':k==='days'?'what_days':
     k==='library'||k.startsWith('removed:library')?'what_library':k==='lastBook'?'what_book':'what_settings';
   const clean=(k,v,d)=>{
+    if(k==='goal')return Number.isSafeInteger(v)&&v>0?v:null;
+    if(k==='wpm')return Number.isFinite(v)&&v>=40&&v<=1500?v:null;
+    if(k==='size')return Number.isFinite(v)&&v>=13&&v<=30?v:null;
+    if(k==='rate')return Number.isFinite(v)&&v>=.5&&v<=1.6?v:null;
     if(Array.isArray(d)){
       if(!Array.isArray(v))return null;
       if(k==='learned'||k==='unknown')return v.filter(x=>typeof x==='string');
       if(k==='vocab')return v.filter(x=>Array.isArray(x)&&x.length>=5&&x.slice(0,5).every(y=>typeof y==='string')&&(x[5]===undefined||typeof x[5]==='string')&&(x[6]===undefined||typeof x[6]==='string')).map(x=>x.slice(0,7));
       if(k==='library')return v.filter(x=>x&&typeof x==='object'&&typeof x.id==='string'&&typeof x.title==='string')
-        .map(x=>({...x,lang:typeof x.lang==='string'?x.lang:'',n:Number.isFinite(x.n)?x.n:0,fp:typeof x.fp==='string'?x.fp:''}));
+        .map(x=>({...x,generation:typeof x.generation==='string'&&x.generation||undefined,lang:typeof x.lang==='string'?x.lang:'',n:Number.isFinite(x.n)?x.n:0,fp:typeof x.fp==='string'?x.fp:''}));
       if(k.startsWith('marks:'))return v.filter(x=>Number.isInteger(x)&&x>=0);
       return v;
     }
@@ -831,7 +835,7 @@ const LS=(()=>{
     if(k.startsWith('prefs:')){
       if(!v||typeof v!=='object'||Array.isArray(v))return null;
       const out={};
-      if(typeof v.wpm==='number'&&Number.isFinite(v.wpm))out.wpm=v.wpm;
+      if(Number.isFinite(v.wpm)&&v.wpm>=40&&v.wpm<=1500)out.wpm=v.wpm;
       if(v.mode==='pacer'||v.mode==='rsvp')out.mode=v.mode;
       if(typeof v.gloss==='boolean')out.gloss=v.gloss;
       if(typeof v.tts==='boolean')out.tts=v.tts;
@@ -926,10 +930,10 @@ async function withStateLock(fn){
   return fn();
 }
 function mergeListLocked(k,idOf,add=[],removeIds=[]){
-  const stored=LS.get(k,[]),rem=LS.get('removed:'+k,{})||{},now=Date.now();
+  const stored=LS.get(k,[]),rem=k==='library'?{}:LS.get('removed:'+k,{})||{},now=Date.now();
   for(const x of add)delete rem[idOf(x)];
   for(const id of removeIds)rem[id]=now;
-  // keep tombstones for a month (library removals stay so a failing cleanup never recovers a deleted book)
+  // Library membership and generation already guard stale writes. Never retain filenames.
   const entries=Object.entries(rem).sort((a,b)=>b[1]-a[1]).slice(0,5000);
   for(const key of Object.keys(rem))delete rem[key];
   for(const [id,at] of entries)if(k==='library'||now-at<30*864e5)rem[id]=at;
@@ -955,6 +959,7 @@ function mergeListLocked(k,idOf,add=[],removeIds=[]){
   try{rawSet=localStorage.getItem('sr:'+k);rawRem=localStorage.getItem('sr:removed:'+k)}catch{}
   const okSet=LS.set(k,merged);
   if(!okSet)return {ok:false,merged:stored};
+  if(k==='library')return {ok:true,merged};
   const okRem=LS.set('removed:'+k,rem);
   if(!okRem){   // roll the list back so memory and storage stay on the same side
     if(writesAllowed())try{if(rawSet===null)localStorage.removeItem('sr:'+k);else localStorage.setItem('sr:'+k,rawSet)}catch{}
@@ -980,20 +985,26 @@ function toast(msg){
   const t=$('#toast'); t.textContent=msg; t.classList.add('on');
   clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('on'),msg.length>60?6500:3200);
 }
-let noticeRetry=null,noticeLabels='';const noticeQueue=[];
+let noticeRetry=null,noticeLabels='',retrying=null;const noticeQueue=[];
 function showNotice(msg,actions=[]){
   const box=$('#notice'),text=$('#notice-text'),bar=$('#notice-actions');
   const labels=actions.map(a=>a.label).join('|');
   if(box.classList.contains('on')){
     // Identical wording can refer to different books or bookmark positions.
     const duplicate=noticeQueue.some(n=>n.msg===msg&&n.labels===labels)||(text.textContent===msg&&noticeLabels===labels);
+    if(retrying===msg)return;
     if(!duplicate||actions.some(a=>a.fn))noticeQueue.push({msg,actions,labels});
     return;
   }
   noticeLabels=labels;text.textContent=msg;bar.replaceChildren();
   for(const a of actions){
     const b=document.createElement('button');b.type='button';b.className='btn'+(a.primary?' primary':'');b.textContent=a.label;
-    b.onclick=async()=>{if(a.fn){try{const ok=await a.fn();if(ok!==false)clearNotice()}catch{}}else clearNotice()};
+    b.onclick=async()=>{
+      if(!a.fn)return clearNotice();
+      b.disabled=true;retrying=msg;
+      try{if(await a.fn()!==false&&b.isConnected)clearNotice()}
+      catch{}finally{retrying=null;b.disabled=false}
+    };
     bar.appendChild(b);
   }
   if(actions.length){const x=document.createElement('button');x.type='button';x.className='btn icon';x.textContent='×';x.setAttribute('aria-label',T('close')||'Close');x.onclick=clearNotice;bar.appendChild(x)}
@@ -1465,7 +1476,7 @@ function loadMarks(){S.bookmarks=LS.get(marksKey(),[]).filter(i=>Number.isIntege
 function atBookmark(){return S.bookmarks.some(m=>Math.abs(m-S.i)<5)}
 // A stale tab cannot write into a removed book or a later import with the same id.
 function listedBook(book){
-  return book.id==='starter'||lib().some(b=>b.id===book.id&&b.generation===book.generation);
+  return book.id==='starter'||lib().some(b=>b.id===book.id&&(!b.generation||b.generation===book.generation));
 }
 async function setBookmarkAt(pos,adding,report=true,key=marksKey(),book=S.book){
   if(!S.book)return false;
@@ -1602,9 +1613,9 @@ async function save(state=readingSnapshot()){
 const dayKey=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const goal=()=>LS.get('goal',1000);
 function streakFrom(d){
-  const day=new Date();let n=0;
-  if((d[dayKey(day)]||0)<goal())day.setDate(day.getDate()-1);   // today still open: the streak runs through yesterday
-  while((d[dayKey(day)]||0)>=goal()){n++;day.setDate(day.getDate()-1)}
+  const day=new Date(),target=goal();let n=0;
+  if((d[dayKey(day)]||0)<target)day.setDate(day.getDate()-1);   // today still open: the streak runs through yesterday
+  while((d[dayKey(day)]||0)>=target){n++;day.setDate(day.getDate()-1)}
   return n;
 }
 const streak=()=>streakFrom(LS.get('days',{}));
@@ -1675,7 +1686,12 @@ async function migrateOldBook(book){
   const res=await withStateLock(()=>{
     if(!listedBook(book))return {ok:false};
     if(LS.get('clean:'+book.id,false))return {ok:true};
-    const migKey='migrating:'+book.id,saved=LS.get(migKey,null);
+    const migKey='migrating:'+book.id;
+    // Never interpret a damaged in-progress journal as a fresh migration.
+    let saved;
+    try{saved=JSON.parse(localStorage.getItem('sr:'+migKey)??'null')}catch{return {ok:false}}
+    if(saved!==null&&(!Array.isArray(saved?.marks)||!saved.marks.every(Number.isInteger)||
+       !(saved.pos===null||Number.isInteger(saved.pos))))return {ok:false};
     if(LS.unreadable.has(migKey)||LS.unreadable.has('clean:'+book.id))return {ok:false};
     let posRaw,marksRaw;
     if(saved&&typeof saved==='object'&&!Array.isArray(saved)&&'pos' in saved&&Array.isArray(saved.marks)){
@@ -1840,7 +1856,9 @@ async function boot(){
     const sweep=await sweepLibrary();
     const recovered=sweep.recovered;
     const last=LS.get('lastBook','starter');   // your own book, where you left it
-    await loadBook(last&&last!=='starter'&&await libraryBook(last)||await starterBook());
+    const resume=last&&last!=='starter'&&await libraryBook(last);
+    if(resume&&!listedBook(resume))throw Error(T('what_library'));
+    await loadBook(resume||await starterBook());
     pickVoice();
     $('#splash').classList.add('hidden');
     SR_READY=true;
@@ -2122,11 +2140,17 @@ async function removeBook(book,alsoWords,cleanupOnly=false){
   if(wasCurrent){clearTimeout(saveTimer);current.temporary=true}   // no pending save may recreate keys after removal
   const res=await withStateLock(async()=>{
     if(!writesAllowed())return {ok:false};
+    const original=lib();
     try{
       if(!cleanupOnly&&!listedBook(book))return {ok:true,reimported:true};
       if(cleanupOnly){
         if(await libraryBook(book.id))return {ok:true,reimported:true};
-      }else await idb('readwrite',s=>s.delete('book:'+book.id));
+      }else{
+        // Commit the index first. A crash before the delete leaves a recoverable body.
+        if(!mergeListLocked('library',x=>x.id,[],[book.id]).ok)throw Error('Library unavailable');
+        try{await idb('readwrite',s=>s.delete('book:'+book.id))}
+        catch(err){LS.set('library',original);throw err}
+      }
     }catch(e){   // body could not be deleted: the book stays listed and keeps everything
       if(wasCurrent)delete current.temporary;
       closeSheets();buildLibrary();
@@ -2136,19 +2160,19 @@ async function removeBook(book,alsoWords,cleanupOnly=false){
     }
     const own=['pos:'+book.id,'pos:'+book.id+':at','prefs:'+book.id,'marks:'+book.id,'clean:'+book.id];
     own.push('migrating:'+book.id,'removed:marks:'+book.id);
-    const r=mergeListLocked('library',x=>x.id,[],[book.id]);
+    if(LS.get('lastBook','starter')===book.id)own.push('lastBook');
     let keysOk=true;for(const k of own)if(!LS.remove(k))keysOk=false;
     try{
       const pre='sr:backup:',drop=[];
       for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(pre)&&own.some(x=>k===pre+x||k.startsWith(pre+x+'-')))drop.push(k)}
       for(const k of drop)localStorage.removeItem(k);
     }catch{keysOk=false}
-    return {ok:r.ok&&keysOk};
+    return {ok:keysOk};
   });
   if(!res)return false;
   if(res.reimported){if(wasCurrent)delete current.temporary;return true}
   if(!res.ok){
-    closeSheets();buildLibrary();
+    closeSheets();if(S.book?.id===book.id)await loadBook(await starterBook());else buildLibrary();
     showNotice(T('not_saved').replace('{what}',T('what_library')),[
       {label:T('try_again'),primary:true,fn:()=>{closeSheets();return removeBook(book,alsoWords,true)}},{label:T('close')}]);
     return false;
@@ -2206,6 +2230,7 @@ async function sweepLibrary(notify=true){
   return withStateLock(()=>recoverBooks(notify));
 }
 async function recoverBooks(notify){
+  LS.remove('removed:library');
   let keys;try{keys=await idb('readonly',s=>s.getAllKeys())}catch{if(notify)notifySweepFailure();return {recovered:0,failed:true}}
   const bookKeys=(keys||[]).filter(k=>typeof k==='string'&&k.startsWith('book:'));
   if(!bookKeys.length)return {recovered:0,failed:false};
