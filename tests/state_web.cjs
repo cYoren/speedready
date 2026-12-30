@@ -51,6 +51,10 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
         const says=$('#notice-text').textContent;
         await document.querySelector('#notice-actions button').onclick();
         const left=Object.keys(localStorage).filter(k=>localStorage.getItem(k).includes('private')||k.includes('private'));
+        // A transaction the browser aborts must fail, not hang: the lock would never be released.
+        const unfinished={get error(){throw Error('not finished')}};
+        const aborted=await Promise.race([idb('readwrite',s=>{s.put(1,'x');s.transaction.abort();return unfinished}).then(()=>'saved',()=>'refused'),new Promise(r=>setTimeout(r,3000,'hangs'))]);
+        if(aborted!=='refused')return aborted;
         return [listedAfterReadError,intact,/Could not remove/.test(says),await libraryBook(b.id)??null,left,S.book.id,notices.length];
       });
       assert.deepEqual(got,[true,[true,true,2,[2]],true,null,[],'starter',0]);
