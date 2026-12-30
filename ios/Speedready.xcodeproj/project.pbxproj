@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		186F932684865A77A3830265 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0173755DC7A87503ADF709 /* SafariWebExtensionHandler.swift */; };
 		B10EB103AE1A0CF73657C6AE /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB90A3E3CD0632A6079BA89B /* App.swift */; };
+		B10EB103AE1A0CF73657C6AF /* ReadingBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB90A3E3CD0632A6079BA89C /* ReadingBar.swift */; };
 		BDB459DEBE192DEBA4F84B48 /* SpeedreadySafari.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1B34DDB9082C4749E1885F41 /* SpeedreadySafari.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		E9477DABB38037D6BFEB8F4C /* web in Resources */ = {isa = PBXBuildFile; fileRef = 6BB8D93898BA988B52746417 /* web */; };
 		EA7BBC42A20EBA4835F67F95 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6C16C2F81ACD4D12FE3D23AC /* Assets.xcassets */; };
@@ -45,6 +46,7 @@
 		6BB8D93898BA988B52746417 /* web */ = {isa = PBXFileReference; lastKnownFileType = folder; name = web; path = ../web; sourceTree = SOURCE_ROOT; };
 		6C16C2F81ACD4D12FE3D23AC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BB90A3E3CD0632A6079BA89B /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		BB90A3E3CD0632A6079BA89C /* ReadingBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingBar.swift; sourceTree = "<group>"; };
 		DEEFD27D5A3CE84C34014A07 /* Speedready.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Speedready.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -62,6 +64,7 @@
 			isa = PBXGroup;
 			children = (
 				BB90A3E3CD0632A6079BA89B /* App.swift */,
+				BB90A3E3CD0632A6079BA89C /* ReadingBar.swift */,
 				6C16C2F81ACD4D12FE3D23AC /* Assets.xcassets */,
 			);
 			path = Speedready;
@@ -206,6 +209,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B10EB103AE1A0CF73657C6AE /* App.swift in Sources */,
+				B10EB103AE1A0CF73657C6AF /* ReadingBar.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

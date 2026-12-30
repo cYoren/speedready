@@ -83,6 +83,10 @@ footer{
   border-top:1px solid var(--line);display:flex;align-items:center;gap:6px;
   padding:8px 10px calc(8px + env(safe-area-inset-bottom));
 }
+/* iOS 26: the app draws this bar in Liquid Glass (ios/Speedready/ReadingBar.swift). The buttons stay in
+   the page, unseen, because the native ones press them. */
+.native-bar footer{display:none}
+.native-bar #rsvp{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 @media (max-width:380px){
   #speed button{width:38px}
   #wpm{min-width:44px;font-size:12px}
@@ -1531,6 +1535,27 @@ function buildMarks(){
   });
 }
 
+//////////////////// native reading bar (iOS 26) ////////////////////
+// The app offers a glass bar: hide ours, and tell it what to show whenever that changes.
+const nativeBar=window.webkit?.messageHandlers?.readingBar;
+if(nativeBar){
+  document.documentElement.classList.add('native-bar');
+  let sent='';
+  const tell=()=>{
+    const label=id=>$(id).getAttribute('aria-label')||'';
+    const state={visible:$('#splash').classList.contains('hidden')&&!document.querySelector('.sheet.on'),
+      light:document.documentElement.dataset.theme==='light',play:$('#play').textContent.replace(/^(?:▶|❚❚)\s*/,''),
+      wpm:$('#wpm').textContent,back:label('#b-back'),slower:label('#slower'),faster:label('#faster')};
+    const next=JSON.stringify(state);if(next!==sent){sent=next;nativeBar.postMessage(state)}
+  };
+  const watch=new MutationObserver(tell);
+  watch.observe($('footer'),{subtree:true,childList:true,characterData:true,attributes:true});
+  watch.observe($('#splash'),{attributes:true});
+  watch.observe(document.documentElement,{attributes:true});
+  document.querySelectorAll('.sheet').forEach(s=>watch.observe(s,{attributes:true}));
+  tell();
+}
+
 //////////////////// sheets ////////////////////
 let sheetReturnFocus=null;
 const sheetBackground=()=>document.querySelectorAll('header,main,footer,#rsvp');
@@ -1849,8 +1874,9 @@ function applySize(){page.style.setProperty('--size',S.size+'px')}
 
 //////////////////// events ////////////////////
 $('#play').onclick=()=>{warmUpSpeech();toggle()};
-$('#b-back').onclick=()=>{const was=S.playing;pause();S.i=sentStart(Math.max(0,S.i-1));show();if(was)play()};
-$('#faster').onclick=()=>setWpm(S.wpm+wpmStep(true)); $('#slower').onclick=()=>setWpm(S.wpm-wpmStep(false));
+// Native iOS 26 bar buttons press these without pointer or key events, so count each press as reader activity.
+$('#b-back').onclick=()=>{const was=S.playing;pause();S.i=sentStart(Math.max(0,S.i-1));show();if(was)play();Awake.activity()};
+$('#faster').onclick=()=>{setWpm(S.wpm+wpmStep(true));Awake.activity()}; $('#slower').onclick=()=>{setWpm(S.wpm-wpmStep(false));Awake.activity()};
 const wpmStep=up=>(up?S.wpm>=300:S.wpm>300)?50:10;   // learners fine-tune slow speeds, speed readers jump in 50s up to 1500
 function saveSetting(k,v){
   if(!LS.set(k,v))notSaved('what_settings',()=>LS.set(k,v),k);else nowSaved(k);

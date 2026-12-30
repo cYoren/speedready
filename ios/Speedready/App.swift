@@ -42,6 +42,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, WKUIDe
     private var themeObservation: NSKeyValueObservation?
     private var lightPage = false
     private var downloadURL: URL?
+    private var readingBar: NSObject?   // a ReadingBarHost, which only iOS 26 knows
     /// Last keepAwake request from the page; applied only while the scene is foreground active.
     private var wakeRequested = false
 
@@ -52,6 +53,13 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, WKUIDe
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(WeakScriptMessageHandler(target: self), name: "scanFolder")   // "Find books" in the library
         config.userContentController.add(WeakScriptMessageHandler(target: self), name: "keepAwake")     // keep the screen awake while reading
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            let bar = ReadingBarHost()
+            config.userContentController.add(WeakScriptMessageHandler(target: bar), name: "readingBar")   // the page sees this and hides its own bar
+            readingBar = bar
+        }
+        #endif
         web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
         web.backgroundColor = UIColor(red: 0x10 / 255, green: 0x10 / 255, blue: 0x12 / 255, alpha: 1)
@@ -75,6 +83,9 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, WKUIDe
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) { (readingBar as? ReadingBarHost)?.attach(to: self, over: web) }
+        #endif
         web.load(URLRequest(url: Self.start))
     }
 
@@ -149,7 +160,12 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, WKUIDe
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
 
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }   // iOS reclaims memory from background web views
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {   // iOS reclaims memory from background web views
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) { (readingBar as? ReadingBarHost)?.reset() }
+        #endif
+        webView.reload()
+    }
 
     // MARK: downloads: the Anki export lands in a temp file and goes out through the share sheet
 
@@ -192,6 +208,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, WKUIDe
         let controller = web?.configuration.userContentController
         controller?.removeScriptMessageHandler(forName: "scanFolder")
         controller?.removeScriptMessageHandler(forName: "keepAwake")
+        controller?.removeScriptMessageHandler(forName: "readingBar")
     }
 }
 
