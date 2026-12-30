@@ -2,7 +2,7 @@
 // derived from the content of web/ by tools/stamp_sw.py; a test fails if it is stale. A new worker
 // waits until old tabs close, precaches the whole new cache first, and only then removes old caches,
 // so an update never serves a mix of old and new files.
-const CACHE='speedready-b56ced92a9ae';
+const CACHE='speedready-f53d80d75e76';
 const ASSETS=['./','index.html','bundle.json','manifest.webmanifest','icon.svg','icon-180.png','icon-512.png','gender.js','textclean.js','wakelock.js','reading.js','epub.js','catalog.js','posthog.js','languages.json','genders-de.json.gz'];
 // The dictionary and starter book are named in bundle.json, so this build caches whichever
 // language pair it ships without the filenames being written here twice.

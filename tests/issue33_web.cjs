@@ -118,7 +118,7 @@ srv.listen(0,'127.0.0.1',async()=>{
       await ctx.route('**/dict-fr-pt.json*',async r=>{hits++;if(hold)await hold;return r.fulfill(body?{body,headers:{'access-control-allow-origin':'*'}}:{status:503,body:''})});
       await p.goto(base);await waitBoot(p);
       const openFrench=()=>p.evaluate(()=>loadBook(textToBook('Le chat dort bien.','French','t:fr','fr')));
-      for(const bad of ['{}','{"src":"fr","tgt":"pt"}','{"src":"de","tgt":"pt","g":{},"f":{},"o":{}}']){
+      for(const bad of ['{}','{"src":"fr","tgt":"pt"}','{"src":"de","tgt":"pt","g":{},"f":{},"o":{}}','{"src":"fr","tgt":"pt","g":[],"f":[],"o":[]}']){
         body=bad;const before=hits;await openFrench();
         await p.waitForFunction(()=>S.dictError?.pair==='FR→PT');
         assert.equal(hits,before+1);
@@ -132,6 +132,14 @@ srv.listen(0,'127.0.0.1',async()=>{
       assert.deepEqual(await p.evaluate(()=>[S.dictError??null,$('#notice').classList.contains('on')]),[null,false],'a late failure of another book is not shown');
       body='{"src":"fr","tgt":"pt","g":{"chat":"gato"},"f":{},"o":{}}';await openFrench();
       await p.waitForFunction(()=>S.dict.src==='fr'&&glossOf('chat')[0]==='gato');
+      // The same for Try again of the bundled dictionary: another book's failure stays on screen.
+      await p.evaluate(async()=>loadBook(await starterBook()));
+      let go;const gate=new Promise(r=>go=r);
+      await p.route('**/dict-de-pt.json*',async r=>{await gate;return r.fulfill({status:503,body:''})});
+      await p.evaluate(()=>{dicts.clear();S.dictError={kind:'bundle',src:'de',tgt:'pt',pair:'DE→PT'};window.retried=retryDict()});
+      await p.evaluate(async()=>idb('readwrite',s=>s.clear()));body='';await openFrench();
+      await p.waitForFunction(()=>S.dictError?.pair==='FR→PT');go();await p.evaluate(()=>window.retried);
+      assert.deepEqual(await p.evaluate(()=>[S.dictError.pair,/FR→PT/.test($('#notice-text').textContent)]),['FR→PT',true]);
       assert.deepEqual(errs,[]);checks.push('damaged and late dictionaries are refused, named and loaded again');
       // The statistics switch shows the choice made in another tab.
       const q=await ctx.newPage();await q.goto(base);await waitBoot(q);

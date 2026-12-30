@@ -101,7 +101,10 @@ class Analytics:
             if s.state.get('distinct_id'):s._queue([s.event(name,props)])   # no id: analytics is off
     def opt_out(s):
         """Off sends nothing at all and deletes the anonymous id; on again starts a new one."""
-        with s.lock:s._drop_identity()
+        with s.lock:
+            s._drop_identity()
+            try:s.path.with_name(s.path.name+'.bak').unlink(missing_ok=True)   # the copy of a damaged file can hold the id too
+            except OSError:pass
     def first_value(s,**props):
         """Once per device, the first time the reader finishes a real reading session."""
         with s.lock:

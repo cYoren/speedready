@@ -185,9 +185,9 @@ async function read(tab, mode = 'auto', selection = '', frameId) {
         if (got[claimKey]) return;   // the reader is alive (loading, loaded or showing its own error)
         if (!got[payloadKey]) return;   // consumed by the reader, or cleaned up after expiry
       }
-      const got = await chrome.storage.session.get([claimKey, payloadKey]).catch(() => ({}));
-      if (got[claimKey] || !got[payloadKey]) return;
-      await serial(async () => {
+      await serial(async () => {   // no claim can come in between
+        const got = await chrome.storage.session.get([claimKey, payloadKey]).catch(() => ({}));
+        if (got[claimKey] || !got[payloadKey]) return;
         await chrome.scripting.executeScript({
           target: {tabId: tab.id},
           func: () => {
@@ -196,10 +196,10 @@ async function read(tab, mode = 'auto', selection = '', frameId) {
             delete document.documentElement.dataset.srOverflow;
           },
         }).catch(() => {});
-        const after = await chrome.storage.session.get([claimKey, payloadKey]).catch(() => ({}));
-        if (!after[payloadKey]) return;   // consumed or cleaned while the overlay was being removed
-        if (after[claimKey]) await chrome.storage.session.remove(claimKey).catch(() => {});   // claim belonged to the removed frame
-        chrome.tabs.create({url: app('#text=' + token), index: tab.index + 1});
+        // The tab gets a new token: a late claim from the removed frame finds nothing and cannot block it.
+        const next = await hand(got[payloadKey]);
+        await chrome.storage.session.remove(payloadKey).catch(() => {});
+        chrome.tabs.create({url: app('#text=' + next), index: tab.index + 1});
       });
     })();
   } catch (_) {

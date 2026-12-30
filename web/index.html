@@ -1089,7 +1089,7 @@ function dictPairLabel(file){
 }
 // A file that is valid JSON but not this dictionary counts as failed: it is never kept, and Try again loads it again.
 function checkDict(d,src,tgt){
-  if(d?.src!==src||d.tgt!==tgt||['g','f','o'].some(k=>!d[k]||typeof d[k]!=='object'))throw new Error('Not a dictionary');
+  if(d?.src!==src||d.tgt!==tgt||['g','f','o'].some(k=>!d[k]||typeof d[k]!=='object'||Array.isArray(d[k])))throw new Error('Not a dictionary');
   return d;
 }
 async function loadBundled(){
@@ -1103,6 +1103,7 @@ async function loadBundled(){
     return d;
   }catch(e){
     S.bundled=null;
+    if(S.book&&(S.book.lang!==m[1]||S.native!==m[2]))return null;   // the reader moved on to a book that does not need it
     S.dictError={kind:'bundle',src:m[1],tgt:m[2],pair:dictPairLabel(S.bundle?.dict)};
     return null;
   }
@@ -1115,7 +1116,7 @@ async function retryDict(){
   const e=S.dictError;if(!e)return true;
   if(e.kind==='bundle'){
     const d=await loadBundled();
-    if(!d){notifyDict();return false}
+    if(!d){if(S.dictError)notifyDict();return !S.dictError}
     if(S.book&&S.book.lang===d.src&&S.native===d.tgt){S.dict=d;refreshGlosses();markUnknown();if(S.mode==='rsvp')drawRsvp()}
     return true;
   }

@@ -116,6 +116,10 @@ class Analytics(unittest.TestCase):
         a.track('pack_downloaded',pack='de-pt');a.first_value(wpm_bucket='150_249');a.close()
         s.assertEqual(a.send.sent,[])
         s.assertFalse(a.path.exists());s.assertNotIn('distinct_id',a.state)
+    def test_opt_out_deletes_the_id_in_the_copy_of_a_damaged_file(s):
+        tmp=tempfile.TemporaryDirectory();s.addCleanup(tmp.cleanup);path=Path(tmp.name)/'analytics.json'
+        path.write_text('{"distinct_id":"old-anon-123", "broken');a=s.make(path=path);a.opt_out()
+        s.assertEqual(list(Path(tmp.name).iterdir()),[])
     def test_finished_events_are_not_kept(s):
         a=s.make()
         for _ in range(5):a.track('app_opened');[t.join() for t in a.pending]

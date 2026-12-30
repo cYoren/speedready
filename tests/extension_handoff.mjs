@@ -15,6 +15,10 @@ const work=await mkdtemp(resolve(tmpdir(),'speedready-handoff-')),ext=resolve(wo
 await cp(dist,ext,{recursive:true});
 const manifest=JSON.parse(await readFile(resolve(ext,'manifest.json'),'utf8'));
 await writeFile(resolve(ext,'manifest.json'),JSON.stringify({...manifest,host_permissions:['<all_urls>']}));
+// A slow start: the reader in the page asks for its text only after three seconds.
+const bridge=await readFile(resolve(ext,'app/bridge.js'),'utf8'),begin='  async function start() {\n';
+assert.ok(bridge.includes(begin));
+await writeFile(resolve(ext,'app/bridge.js'),bridge.replace(begin,begin+"    if(hash.get('embed'))await new Promise(r=>setTimeout(r,3000));\n"));
 const id=[...createHash('sha256').update(ext).digest('hex').slice(0,32)].map(c=>String.fromCharCode(97+parseInt(c,16))).join('');
 const article=`<!doctype html><meta charset="utf-8"><title>Handoff article</title><article><h1>Handoff title</h1>${'<p>Paragraph one has enough words to read and hand over cleanly. '.repeat(20)}</p><p id="p2">Second paragraph for selection text with enough words here. ${'More words follow in this paragraph for selection. '.repeat(10)}</p></article>`;
 const blocked=`<!doctype html><meta charset="utf-8"><title>Blocked overlay</title><script>
@@ -98,11 +102,21 @@ try{
   await until('first payload consumed',()=>evaluate(worker,`(async()=>{const all=await chrome.storage.session.get(null);return Object.keys(all).filter(k=>/^sr:[0-9a-f-]+$/i.test(k)).length===0})()`));
   await evaluate(frame,"document.getElementById('sr-close').click()");
   await until('overlay closed',()=>evaluate(articlePage,"!document.getElementById('speedready-frame')"));
+  // A claim from the frame arrives while the fallback removes that frame: the new tab must still get the text.
+  await evaluate(worker,`(()=>{const real=chrome.scripting.executeScript.bind(chrome.scripting);
+    chrome.scripting.executeScript=async o=>{
+      if(String(o.func).includes("getElementById('speedready-frame')?.remove()")&&!o.args){
+        const all=await chrome.storage.session.get(null);
+        for(const k of Object.keys(all))if(/^sr:[0-9a-f-]+$/i.test(k)){globalThis.lateClaims=(globalThis.lateClaims||0)+1;serial(()=>claimHandoff(k.slice(3),'removed frame'))}
+      }
+      return real(o);
+    }})()`);
   const blockedPage=await open(base+'/blocked.html');
   await until('blocked',()=>evaluate(blockedPage,"document.readyState==='complete'"));
   await evaluate(worker,`(async()=>{const tab=(await chrome.tabs.query({})).find(t=>t.url?.endsWith('/blocked.html'));await read(tab);return true})()`);
   const extReader=await until('fallback tab',async()=>{const ts=await targets();const t=ts.find(x=>x.type==='page'&&x.url.startsWith(`chrome-extension://${id}/app/index.html`));return t?t:null});
   const extTab=await attach(extReader.targetId);
+  assert.equal(await evaluate(worker,'globalThis.lateClaims'),1);
   const loaded=await until('fallback book',()=>evaluate(extTab,"S.book?.temporary && document.getElementById('splash').classList.contains('hidden') && ({title:S.book.title,words:S.book.words.length,tmp:S.book.temporary})"));
   assert.equal(loaded.title,'Blocked overlay');assert.ok(loaded.words>100);assert.equal(loaded.tmp,true);
   await until('overlay removed',()=>evaluate(blockedPage,"!document.getElementById('speedready-frame')"));
