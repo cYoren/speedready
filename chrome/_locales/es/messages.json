@@ -40,5 +40,26 @@
  },
  "prefsFailed": {
   "message": "No se pudieron guardar tus ajustes de lectura."
+ },
+ "saveToLibrary": {
+  "message": "Guardar en la biblioteca"
+ },
+ "savedToLibrary": {
+  "message": "Guardado en la biblioteca"
+ },
+ "handoffExpired": {
+  "message": "Esta página se envió hace demasiado tiempo. Ábrela de nuevo desde la extensión."
+ },
+ "handoffMissing": {
+  "message": "Esta página ya no está disponible."
+ },
+ "handoffBusy": {
+  "message": "Esta página ya está abierta en otra pestaña."
+ },
+ "handoffFailed": {
+  "message": "El lector no pudo abrir esta página."
+ },
+ "handoffTryAgain": {
+  "message": "Intentar de nuevo"
  }
 }

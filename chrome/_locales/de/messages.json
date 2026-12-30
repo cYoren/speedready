@@ -40,5 +40,26 @@
  },
  "prefsFailed": {
   "message": "Deine Leseeinstellungen konnten nicht gespeichert werden."
+ },
+ "saveToLibrary": {
+  "message": "In der Bibliothek speichern"
+ },
+ "savedToLibrary": {
+  "message": "In der Bibliothek gespeichert"
+ },
+ "handoffExpired": {
+  "message": "Diese Seite wurde vor zu langer Zeit übergeben. Öffne sie erneut über die Erweiterung."
+ },
+ "handoffMissing": {
+  "message": "Diese Seite ist nicht mehr verfügbar."
+ },
+ "handoffBusy": {
+  "message": "Diese Seite ist bereits in einem anderen Tab geöffnet."
+ },
+ "handoffFailed": {
+  "message": "Der Reader konnte diese Seite nicht öffnen."
+ },
+ "handoffTryAgain": {
+  "message": "Erneut versuchen"
  }
 }

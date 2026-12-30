@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Speedready privacy</title>
-<meta name="description" content="Speedready collects no data. Everything stays on your device.">
+<meta name="description" content="Speedready keeps your books and progress on your device and shares anonymous usage events unless you turn them off in Settings.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
 :root{--bg:#101012;--fg:#e8e6e3;--dim:#8a8a90;--accent:#ff5252}
@@ -18,48 +18,34 @@ p,li{color:var(--fg)}small,.dim{color:var(--dim)}a{color:var(--accent)}
 <body>
 <main>
 <h1>Privacy</h1>
-<p class="dim">Speedready for iPhone, iPad, Android, the web, Linux and Chrome. Last updated 22 November 2026.</p>
+<p class="dim">Speedready for iPhone, iPad, Android, the web, Linux and Chrome. Last updated 29 December 2026.</p>
 
 <h2>In short</h2>
-<p>Speedready has no account, no advertising and no tracking of who you are. Anonymous usage data can be switched off in Settings. Your imported books, reading progress, bookmarks and vocabulary stay on your device. Book downloads and links you choose to open make the connections described below.</p>
+<p>Speedready has no account and no advertising. Anonymous usage statistics are on by default in the website, Android, iOS and Linux readers, and can be switched off in Settings. Switching them off deletes the anonymous id and sends no further events, not even a last one. Your imported books, reading progress, bookmarks and saved words stay on your device. Book downloads and links you choose to open make the connections described below.</p>
 
 <h2>What stays on your device</h2>
 <ul>
 <li>The books you open. They are read on your device and never uploaded.</li>
 <li>Where you are in each book, your bookmarks, and the words you mark as known or as still learning.</li>
-<li>Your settings, such as speed, text size and theme.</li>
+<li>The words you look up, with the sentence and book title shown on the card, and the words you export for Anki.</li>
+<li>Your settings, downloaded dictionaries and reading days.</li>
 </ul>
-<p>Deleting the app deletes all of it. When you export your vocabulary for Anki, the file goes only
-where you choose to save or share it.</p>
+<p>On the website, Android and iOS, Settings has Delete everything, which removes your books, positions, bookmarks, words, reading days, settings, backups, downloaded dictionaries and anonymous usage id; your usage statistics choice stays. Deleting the app also deletes its stored data. When you export your vocabulary for Anki, the file goes only where you choose to save or share it.</p>
 
 <h2>Connections</h2>
-<p>The German to Portuguese dictionary and the starter book are built in. When you read in another language pair,
-the app downloads that pair's dictionary once from our public dictionary site (cyoren.github.io) and keeps it on your
-device; the request names only the language pair, nothing about you or your book. On the web, your browser downloads
-the reader once from this website, which does not set cookies or record who you are.
-Read-aloud uses the voice already installed on your device. Only if you tap a dictionary or source link does
-your browser open that outside website, under its own privacy policy.</p>
+<p>The dictionary and starter book for the shipped language pair are built in. When you read in another language pair, the web, Android and iOS readers download that pair's dictionary once from our public dictionary site (cyoren.github.io) and keep it on your device; the request names only the language pair, nothing about you or your book. The Linux reader downloads the same packs from the releases page of github.com/cYoren/speedready. The website and its book download service are hosted by Vercel, which receives ordinary network information such as your IP address. The Linux reader downloads books directly from their source hosts (for example Project Gutenberg) instead of through our download service. Read-aloud uses the device's own installed voices, except on Linux where the reader downloads Piper voices from huggingface.co on first use. On Linux a double-click lookup fetches entries from en.wiktionary.org or duden.de by default, and translating a selection sends the selected text to DeepL or Google in the URL that opens. On the web, Android and iOS the dictionary is offline; your browser opens an outside dictionary or source link only when you tap it, under that site's own privacy policy.</p>
 
-<p>Book searches use a catalog stored on your device. When you download a book, our download service
-receives the selected Gutenberg book number or the direct download link and fetches that file from the source.
-The hosting provider and the source receive ordinary network information, such as your IP address.
-The service does not receive your existing books, reading position, bookmarks or vocabulary.
-Opening an external dictionary or library link connects to that website.</p>
+<p>Book searches use a catalog stored on your device. When you download a book, our download service receives the selected Gutenberg book number or the direct download link and fetches that file from the source. The hosting provider and the source receive ordinary network information, such as your IP address. The service does not receive your existing books, reading position, bookmarks or vocabulary. Opening an external dictionary or library link connects to that website.</p>
 
 <h2>The Chrome extension</h2>
-<p>The extension reads a page only when you ask it to: the toolbar button, the right-click menu or the keyboard shortcut.
-It takes the text you selected, or the article on that page, and opens it in the reader inside your browser.
-Nothing is sent to us or to anyone else. When you open a PDF, your browser fetches that file from the site you are on,
-as it already did to show it. Your library, reading position, words read each day and settings stay in the
-extension's own storage on your device. Removing the extension deletes them. The extension sends no usage
-analytics at all.</p>
+<p>The extension reads a page only when you ask it to: the toolbar button, the right-click menu or the keyboard shortcut. It takes the text you selected, or the article on that page, and opens it in the reader inside your browser. Nothing is sent to us or to anyone else. When you open a PDF, your browser fetches that file from the site you are on, as it already did to show it. Your library, reading position, words read each day and settings stay in the extension's own storage on your device. Removing the extension deletes them. The extension sends no usage analytics at all, and the statistics switch in it has no effect because its analytics module ships without a key.</p>
 
 <h2>Usage analytics</h2>
-<p>We use PostHog (PostHog, Inc., USA) to understand how Speedready is used, for example which screens are opened and where people stop. PostHog receives anonymous usage events, never your name, email or anything you type, and IP addresses are not stored. Data is transferred to the USA under the EU Standard Contractual Clauses. You can turn this off in Settings.</p>
-<p>Those events are a screen opening, a finished reading session as a speed range and a length range, the format of a book you added, the name of a downloaded dictionary pair, and the language of the app. A book's title, its text, the words you look up and your progress are never sent.</p>
+<p>In the website, Android, iOS and Linux readers, Speedready sends anonymous events to PostHog (PostHog, Inc., USA) by default. The events are: opening the app; completing the first-run language choice (Linux); a finished reading session with a reading speed range, a length range and the reading mode; a one time first value event with a reading speed range; downloading a dictionary pair, named only by its language pair; importing a book, with its format (and on the website, Android and iOS also whether it came from a file, Gutenberg or a link); and the platform, app version and interface language. An anonymous id is kept on your device for these events (in browser storage on the web, Android and iOS; in ~/.config/speedready/analytics.json on Linux). PostHog receives these events with ordinary network information such as your IP address. Never sent are a book's title, its text, the words you look up, your reading progress, a file name or a URL.</p>
+<p>Settings turns usage statistics off. Switching it off sends no further event, not even a last one, and deletes the anonymous id. Switching it on again creates a new id. If your saved choice cannot be read, statistics count as off until it can be read. The Chrome, Firefox and Safari extensions send no analytics.</p>
 
 <h2>Children</h2>
-<p>Speedready collects no personal information from anyone, including children.</p>
+<p>Speedready does not ask for a name, email address or any account. We do not knowingly collect personal information from anyone, including children.</p>
 
 <h2>Contact</h2>
 <p>Questions: open an issue at <a href="https://github.com/cYoren/speedready/issues">github.com/cYoren/speedready</a>.</p>

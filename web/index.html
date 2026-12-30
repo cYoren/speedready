@@ -193,6 +193,8 @@ body:has(.sheet.on) #toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))
 #notice.on{display:flex}
 body:has(.sheet.on) #notice{bottom:auto;top:calc(16px + env(safe-area-inset-top))}
 #notice-actions{display:flex;gap:8px;flex-wrap:wrap}
+#words-list .row .btn,#import-results .row .btn{width:44px;min-width:44px;flex:none;padding:0;border-bottom:0;text-align:center}
+#import-results .row .btn{width:auto;padding:8px 12px}
 #notice .btn{min-height:36px;padding:6px 12px;font-size:13px}
 .btn.danger{color:var(--accent);border-color:var(--accent)}
 #splash{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;
@@ -771,6 +773,16 @@ Object.assign(UI.nl,{start_failed:"De lezer kon niet starten. Controleer verbind
 Object.assign(UI.pl,{start_failed:"Nie udało się uruchomić czytnika. Sprawdź połączenie lub pamięć i spróbuj ponownie."});
 Object.assign(UI.ru,{start_failed:"Не удалось запустить читалку. Проверьте подключение или память и повторите попытку."});
 Object.assign(UI.sv,{start_failed:"Kunde inte starta läsaren. Kontrollera anslutning eller lagring och försök igen."});
+Object.assign(UI.en,{analytics_hint:"App opens, reading speed, length and mode ranges, book format and source, dictionary pair, platform, version and language, never your books or the words you look up"});
+Object.assign(UI.pt,{analytics_hint:"Aberturas do app, faixas de velocidade, duração e modo da leitura, formato e origem do livro, par do dicionário, plataforma, versão e idioma, nunca seus livros ou as palavras que consulta"});
+Object.assign(UI.es,{analytics_hint:"Aperturas de la app, rangos de velocidad, duración y modo de lectura, formato y origen del libro, par del diccionario, plataforma, versión e idioma, nunca tus libros ni las palabras que consultas"});
+Object.assign(UI.fr,{analytics_hint:"Ouvertures de l’app, plages de vitesse, de durée et de mode de lecture, format et origine du livre, paire de dictionnaires, plateforme, version et langue, jamais tes livres ni les mots que tu cherches"});
+Object.assign(UI.de,{analytics_hint:"App-Starts, Lesegeschwindigkeit, Dauer und Modus als Bereiche, Buchformat und Quelle, Wörterbuchpaar, Plattform, Version und Sprache, nie deine Bücher oder nachgeschlagenen Wörter"});
+Object.assign(UI.it,{analytics_hint:"Aperture dell’app, intervalli di velocità, durata e modalità di lettura, formato e origine del libro, coppia di dizionari, piattaforma, versione e lingua, mai i tuoi libri o le parole che cerchi"});
+Object.assign(UI.nl,{analytics_hint:"App-openingen, leessnelheid, leesduur en leesmodus als bereiken, boekformaat en bron, woordenboekpaar, platform, versie en taal, nooit je boeken of de woorden die je opzoekt"});
+Object.assign(UI.pl,{analytics_hint:"Otwarcia aplikacji, zakresy prędkości, czasu i trybu czytania, format i źródło książki, para słowników, platforma, wersja i język, nigdy twoje książki ani wyszukiwane słowa"});
+Object.assign(UI.ru,{analytics_hint:"Открытия приложения, диапазоны скорости, длительности и режима чтения, формат и источник книги, языковая пара словаря, платформа, версия и язык, но не ваши книги и не искомые слова"});
+Object.assign(UI.sv,{analytics_hint:"Appöppningar, läshastighet, lästid och läsläge som intervall, bokformat och källa, ordbokspar, plattform, version och språk, aldrig dina böcker eller orden du slår upp"});
 const LANGS=Object.keys(UI).map(c=>{const n=new Intl.DisplayNames([c],{type:'language'}).of(c);return [c,n[0].toUpperCase()+n.slice(1)]});   // every interface language, named in itself
 // Which language this build reads and glosses into comes from bundle.json and the dictionary's own
 // src/tgt fields, so swapping the shipped pair is a rebuild of the assets, not an edit to this file.
@@ -927,7 +939,8 @@ const S={dict:null,bundle:null,book:null,i:0,timer:null,playing:false,cells:[],p
          wpm:LS.get('wpm',120),gloss:LS.get('gloss',true),dark:LS.get('dark',!matchMedia('(prefers-color-scheme: light)').matches),
          size:LS.get('size',19),tts:LS.get('tts',false),learned:new Set(LS.get('learned',[])),
          voice:null,voiceName:LS.get('voiceName',null),rate:LS.get('rate',0.9),speaking:false,warm:false,
-         genderOn:LS.get('gender',true),bundled:null,native:LS.get('native',null),posAt:0,shown:-1,wiping:false,booting:false,prefs:{}};
+         genderOn:LS.get('gender',true),bundled:null,native:LS.get('native',null),posAt:0,shown:-1,wiping:false,booting:false,prefs:{},
+         dictError:null,bootError:false,bootPromise:null,trackedOpen:false};
 const $=s=>document.querySelector(s), page=$('#page');
 function syncSwitches(){for(const id of ['t-gloss','t-gender','t-dark','t-tts','t-analytics'])$('#'+id).setAttribute('aria-checked',String($('#'+id).classList.contains('on')))}
 let toastTimer=null;
@@ -1010,8 +1023,8 @@ function glossOf(word){            // -> [gloss|null, lemma]
 // would stop applying once a dictionary resolves the real one ('Haus'). So marks need the book's pair loaded; pairPending
 // says whether it is on its way (else: same language as the reader's, or a language with no dictionaries).
 const hasPair=()=>!!(S.book&&S.dict&&S.dict.src===S.book.lang&&S.dict.tgt===S.native);
-const pairPending=()=>!!(S.book&&S.bundle.languages[S.book.lang]&&S.book.lang!==S.native&&!hasPair());
-const noMarks=()=>T(pairPending()?'dict_wait':'marks_need_pair');
+const pairPending=()=>!!(S.book&&S.bundle?.languages?.[S.book.lang]&&S.book.lang!==S.native&&!hasPair()&&!S.dictError);
+const noMarks=()=>S.dictError?T('dict_failed').replace('{pair}',S.dictError.pair):T(pairPending()?'dict_wait':'marks_need_pair');
 const lk=l=>(S.book?S.book.lang:'')+':'+l;   // learned and still-learning words are kept per book language
 const isLearned=lemma=>S.learned.has(lk(lemma));
 function lemmaOf(word){return glossOf(word)[1]}
@@ -1070,11 +1083,52 @@ async function unpack(buf){   // gzip from a static host, or already unpacked by
   return JSON.parse(text);
 }
 const dicts=new Map();
+function dictPairLabel(file){
+  const m=/dict-([a-z]{2,3})-([a-z]{2,3})/.exec(file||'');
+  return m?pairName(m[1],m[2]):T('dictionary');
+}
+async function loadBundled(){
+  try{
+    const d=await fetchJSON(S.bundle.dict,p=>{if(!$('#splash').classList.contains('hidden'))$('#pct').textContent=Math.round(p*100)+'%'});
+    S.bundled=d;
+    if(!S.book||S.book.lang===d.src&&S.native===d.tgt||!S.dict)S.dict=d;
+    if(S.book&&S.book.lang===d.src&&S.native===d.tgt){S.dict=d;refreshGlosses();markUnknown();if(S.mode==='rsvp')drawRsvp()}
+    if(S.dictError&&S.dictError.kind==='bundle')S.dictError=null;
+    return d;
+  }catch(e){
+    const m=/dict-([a-z]{2,3})-([a-z]{2,3})/.exec(S.bundle?.dict||'');
+    S.bundled=null;
+    S.dictError={kind:'bundle',src:m?m[1]:'',tgt:m?m[2]:'',pair:dictPairLabel(S.bundle?.dict)};
+    return null;
+  }
+}
+function notifyDict(){
+  const e=S.dictError;if(!e||S.wiping)return;
+  showNotice(T('dict_failed').replace('{pair}',e.pair),[{label:T('try_again'),fn:retryDict}],'dict');
+}
+async function retryDict(){
+  const e=S.dictError;if(!e)return true;
+  if(e.kind==='bundle'){
+    const d=await loadBundled();
+    if(!d){notifyDict();return false}
+    if(S.book&&S.book.lang===d.src&&S.native===d.tgt){S.dict=d;refreshGlosses();markUnknown();if(S.mode==='rsvp')drawRsvp()}
+    return true;
+  }
+  S.dictError=null;
+  if(S.book&&S.book.lang===e.src&&S.native===e.tgt){await useDictFor(S.book);return !S.dictError}
+  return true;
+}
+function clearStaleDictError(src,tgt){
+  if(!S.dictError||(S.dictError.src===src&&S.dictError.tgt===tgt))return;
+  S.dictError=null;closeNotice(notices.find(n=>n.key==='dict'));
+}
 async function dictFor(src){
   const tgt=S.native,key=src+'-'+tgt,v=S.bundle.packsVersion||1,stash=v>1?key+'@'+v:key;   // a new packsVersion re-downloads every cached pair once
+  clearStaleDictError(src,tgt);
   if(!src||src===tgt||!S.bundle.languages[src])return null;
   if(dicts.has(key))return dicts.get(key);
-  if(S.bundled.src===src&&S.bundled.tgt===tgt){dicts.set(key,S.bundled);return S.bundled}
+  if(S.bundled?.src===src&&S.bundled?.tgt===tgt){dicts.set(key,S.bundled);return S.bundled}
+  if(S.dictError&&S.dictError.kind==='bundle'&&S.dictError.src===src&&S.dictError.tgt===tgt){notifyDict();return null}   // Try again loads the bundled file
   let d=null;
   try{
     const stored=await idb('readonly',s=>s.get(stash)).catch(()=>null);
@@ -1086,7 +1140,11 @@ async function dictFor(src){
       idb('readwrite',s=>{for(let o=1;o<v;o++)s.delete(o>1?key+'@'+o:key);return s.put(buf,stash)}).catch(()=>{});   // private mode etc.: works, just not offline
       PostHog.track('pack_downloaded',{pack:key});   // the language pair, never what is in it
     }
-  }catch(e){toast(T('dict_failed').replace('{pair}',pairName(src,tgt)));return null}   // not cached: back online, the next try downloads it
+  }catch(e){
+    S.dictError={kind:'pack',src,tgt,pair:pairName(src,tgt)};
+    notifyDict();return null;   // not cached: back online, Try again downloads it again
+  }
+  if(S.dictError&&S.dictError.src===src&&S.dictError.tgt===tgt)S.dictError=null;
   dicts.set(key,d);return d;
 }
 async function useDictFor(book){   // the page renders first; translations appear when the dictionary is in
@@ -1379,7 +1437,7 @@ async function markLearned(){
 }
 
 //////////////////// vocabulary ////////////////////
-const vid=v=>v[5]||(S.bundled?S.bundled.src+':'+v[1]+'>'+S.bundled.tgt:'');
+const vid=v=>v[5]||((S.bundled?.src||'')+':'+v[1]+'>'+(S.bundled?.tgt||''));
 async function remember(word,lemma,gloss,i){
   if(!gloss)return false;
   const id=lk(lemma)+'>'+S.native;   // German 'in' and English 'in' are different cards; so is the same word in another language
@@ -1603,12 +1661,13 @@ let session=null;
 function sessionStart(){if(!session)session={at:Date.now(),words:0}}
 function sessionEnd(){
   if(!session)return;const s=session;session=null;
+  if(S.wiping)return;
   const ms=Date.now()-s.at;
   if(ms<20000||s.words<50)return;   // a tap, not a reading session
   const wpmBucket=S.wpm<150?'under_150':S.wpm<250?'150_249':S.wpm<400?'250_399':S.wpm<600?'400_599':'600_plus';
   const min=ms/60000,mBucket=min<5?'under_5':min<15?'5_14':min<30?'15_29':min<60?'30_59':'60_plus';
   PostHog.track('reading_session_completed',{wpm_bucket:wpmBucket,minutes_bucket:mBucket,mode:S.mode});
-  if(!LS.get('first_value',false)){LS.set('first_value',true);PostHog.track('first_value',{wpm_bucket:wpmBucket})}
+  if(PostHog.on()&&!LS.get('first_value',false)&&LS.set('first_value',true))PostHog.track('first_value',{wpm_bucket:wpmBucket})
 }
 
 //////////////////// loading books ////////////////////
@@ -1727,12 +1786,11 @@ async function migrateLegacyWords(key,src){
   return true;
 }
 async function boot(){
-  if(S.booting)return false;
-  S.booting=true;
+  if(S.booting)return S.bootPromise;
+  S.booting=true;S.bootError=false;
   $('#splash-retry').classList.add('hidden');$('#splash-msg').textContent=T('loading');$('#pct').textContent='0%';
   if(!S.ui){const dev=(navigator.language||'en').slice(0,2).toLowerCase();S.ui=UI[dev]?dev:'en'}  // follow the device, changeable in settings
   applyLang();
-  PostHog.track('app_opened');
   applyTheme(); applySize(); $('#wpm').textContent=S.wpm;
   $('#t-gloss').classList.toggle('on',S.gloss); $('#t-dark').classList.toggle('on',S.dark); $('#t-gender').classList.toggle('on',S.genderOn);
   $('#t-analytics').classList.toggle('on',!PostHog.optedOut());   // on unless the reader turned it off
@@ -1745,11 +1803,11 @@ async function boot(){
   try{
     if(hasWipe())await withStateLock(finishWipe);
     S.bundle=await fetchJSON('bundle.json');
-    S.dict=S.bundled=await fetchJSON(S.bundle.dict,p=>$('#pct').textContent=Math.round(p*100)+'%').catch(()=>({src:'',tgt:'',o:{},f:{},g:{}}));
+    await loadBundled();   // failure names the dictionary and offers Try again; reading still starts
     await migrateLegacyWords('learned',S.bundled?.src);   // words saved before 1.0.6 were all learned in the bundled language
     await migrateLegacyWords('unknown',S.bundled?.src);
     $('#n-learned').textContent=S.learned.size;$('#n-unknown').textContent=S.unknown.size;
-    if(!S.native||!S.bundle.languages[S.native])S.native=S.bundle.languages[S.ui]?S.ui:(S.bundled.tgt||'en');   // first run: the interface language
+    if(!S.native||!S.bundle.languages[S.native])S.native=S.bundle.languages[S.ui]?S.ui:(S.bundled?.tgt||'en');   // first run: the interface language
     await loadReadingLanguages();
     buildNativeList();
     $('#splash-msg').textContent=T('opening');
@@ -1761,12 +1819,14 @@ async function boot(){
     pickVoice();
     $('#splash').classList.add('hidden');
     SR_READY=true;
+    if(!S.trackedOpen){S.trackedOpen=true;PostHog.track('app_opened')}
     showDamaged();
+    if(S.dictError)notifyDict();
     syncSwitches();
     openShared();
   }catch(e){
     console.error(e);
-    S.booting=false;
+    S.booting=false;S.bootError=true;
     $('#splash-msg').textContent=T('start_failed');
     $('#pct').textContent='';
     $('#splash-retry').classList.remove('hidden');
@@ -1774,7 +1834,7 @@ async function boot(){
   }
   S.booting=false;return true;
 }
-$('#splash-retry').onclick=()=>boot();
+$('#splash-retry').onclick=()=>{S.bootPromise=boot()};
 function applyTheme(){document.documentElement.dataset.theme=S.dark?'dark':'light';
   $('meta[name=theme-color]').setAttribute('content',S.dark?'#101012':'#faf9f7');
   window.AndroidShell&&AndroidShell.theme(S.dark?'#101012':'#faf9f7')}
@@ -1839,10 +1899,10 @@ $('#b-library').onclick=()=>{buildMarks();openSheet('#s-library')};
 $('#b-settings').onclick=()=>openSheet('#s-settings');
 $('#t-gloss').onclick=e=>{S.gloss=!S.gloss;saveSetting('gloss',S.gloss);e.target.classList.toggle('on',S.gloss);
   document.body.classList.toggle('plain',!S.gloss);refreshGlosses();S.mode==='rsvp'&&drawRsvp();save()};
-$('#t-analytics').onclick=e=>{   // last event before the switch goes off, then nothing at all
-  const off=e.target.classList.contains('on');e.target.classList.toggle('on',!off);
-  if(off)PostHog.optOut();
-  if(!PostHog.setOptOut(off))notSaved('what_analytics',()=>PostHog.optedOut()!==off||PostHog.setOptOut(off));
+$('#t-analytics').onclick=e=>{   // switching off sends nothing and deletes the anonymous id
+  e.target.classList.toggle('on');
+  const store=()=>{const off=!$('#t-analytics').classList.contains('on');return PostHog.setOptOut(off)&&(!off||LS.remove('first_value'))};
+  if(store())nowSaved('what_analytics');else notSaved('what_analytics',store);
 };
 $('#t-gender').onclick=e=>{S.genderOn=!S.genderOn;saveSetting('gender',S.genderOn);e.target.classList.toggle('on',S.genderOn);
   if(S.book){renderPage(S.i);show(false)}};
@@ -2139,19 +2199,18 @@ function renderImportResults(){
     box.appendChild(row);
   });
 }
-async function keepImport(r){   // a book that is open but not stored: store it with the place and bookmarks made so far
-  const book=r.book;let kept;
-  try{kept=await saveBook(book)}catch{}
-  if(kept){r.status='added';r.book=null}
-  renderImportResults();
-  if(!kept){notSaved('what_book',()=>keepImport(r),'import:'+book.id);return false}
-  nowSaved('import:'+book.id);
-  if(S.book===book){
-    const {i,mode,bookmarks}=S;
-    await loadBook(kept,i||undefined);setMode(mode);
-    for(const m of bookmarks)await setBookmarkAt(m,true,false,kept);
-  }else buildLibrary();
-  return true;
+async function keepBook(book){   // store an open temporary book, and go on reading the stored one from the same place
+  const kept=await saveBook(book);
+  if(S.book!==book){buildLibrary();return}
+  const {i,mode,bookmarks}=S;
+  await loadBook(kept,i||undefined);setMode(mode);
+  for(const m of bookmarks)await setBookmarkAt(m,true,false,kept);
+  await save();
+}
+async function keepImport(r){
+  const key='import:'+r.book.id;
+  try{await keepBook(r.book)}catch{renderImportResults();notSaved('what_book',()=>keepImport(r),key);return false}
+  r.status='added';r.book=null;renderImportResults();nowSaved(key);return true;
 }
 async function addBooks(files){
   closeSheets();pause();$('#pct').textContent='';$('#splash').classList.remove('hidden');
@@ -2243,7 +2302,7 @@ addEventListener('keydown',e=>{
   else if(e.key==='Escape')closeSheets();
 });
 if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
-boot();
+S.bootPromise=boot();
 </script>
 </body>
 </html>

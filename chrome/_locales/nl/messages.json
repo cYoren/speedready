@@ -40,5 +40,26 @@
  },
  "prefsFailed": {
   "message": "Je leesinstellingen konden niet worden bewaard."
+ },
+ "saveToLibrary": {
+  "message": "Opslaan in bibliotheek"
+ },
+ "savedToLibrary": {
+  "message": "Opgeslagen in bibliotheek"
+ },
+ "handoffExpired": {
+  "message": "Deze pagina is te lang geleden doorgegeven. Open hem opnieuw vanuit de extensie."
+ },
+ "handoffMissing": {
+  "message": "Deze pagina is niet meer beschikbaar."
+ },
+ "handoffBusy": {
+  "message": "Deze pagina is al geopend in een ander tabblad."
+ },
+ "handoffFailed": {
+  "message": "De lezer kon deze pagina niet openen."
+ },
+ "handoffTryAgain": {
+  "message": "Opnieuw proberen"
  }
 }

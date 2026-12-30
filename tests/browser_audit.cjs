@@ -88,9 +88,12 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'dist/audit'),base=pr
   await p.evaluate(()=>{
     closeSheets();location.hash='text=audit';
     LS.set('marks:ext:ephemeral',[1]);LS.set('prefs:ext:ephemeral',{tts:true});
-    window.chrome.storage={session:{get:async key=>({[key]:{title:'Article',lang:'en',
-      text:'First paragraph.\n\nPage 42\n\nCafé\n\nFinal paragraph.',headings:[['Café',2]]}}),remove:async()=>{}},
-      local:{get:async()=>({extMode:'rsvp',extWpm:350})}};
+    const payload={title:'Article',lang:'en',text:'First paragraph.\n\nPage 42\n\nCafé\n\nFinal paragraph.',
+      headings:[['Café',2]],exp:Date.now()+300000};
+    window.chrome={storage:{session:{get:async key=>({[key]:payload}),remove:async()=>{},set:async()=>{}},
+      local:{get:async()=>({extMode:'rsvp',extWpm:350})}},
+      i18n:{getMessage:k=>k},
+      runtime:{lastError:null,sendMessage:(m,cb)=>cb(m.type==='sr-claim'?{ok:true,payload}:{ok:true})}};
   });
   const previous=await p.evaluate(()=>LS.get('lastBook'));
   await p.addScriptTag({path:path.join(root,'chrome/bridge.js')});
@@ -115,10 +118,18 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'dist/audit'),base=pr
     try{await $('#sr-save').onclick()}finally{proto.put=realPut}
   });
   assert.equal(await p.evaluate(()=>$('#sr-save').disabled),false);
-  assert((await p.locator('#toast').innerText()).includes('could not save'));
-  await p.evaluate(()=>$('#sr-save').onclick());
-  assert.deepEqual(await p.evaluate(async()=>[$('#sr-save').disabled,(await libraryBook(lib()[0].id)).lang,lib()[0].title]),[true,'fr','Article']);
-  checks.push('Extension chapter offsets, temporary reading state, failed save and retry');
+  assert(await p.evaluate(()=>$('#notice').classList.contains('on')));
+  assert(/Not saved/.test(await p.locator('#notice-text').innerText()));
+  await p.evaluate(()=>document.querySelector('#notice-actions button').click());
+  await p.waitForFunction(()=>!$('#sr-save')&&!S.book.temporary&&!unsaved.size);   // the notice clears last, after the bookmarks
+  assert.deepEqual(await p.evaluate(async()=>[!$('#sr-save'),(await libraryBook(lib()[0].id)).lang,lib()[0].title]),[true,'fr','Article']);
+  const savedCopy=await p.evaluate(async()=>{const e=lib()[0],id=e.id;return {id,current:S.book.id,temporary:S.book.temporary,last:LS.get('lastBook'),
+    pos:LS.get('pos:'+id,null),marks:LS.get('marks:'+id,null),prefs:LS.get('prefs:'+id,null),here:S.i,bookmarks:S.bookmarks}});
+  assert.equal(savedCopy.current,savedCopy.id,'reading continues in the saved copy');
+  assert.equal(savedCopy.temporary,undefined);assert.equal(savedCopy.last,savedCopy.id);
+  assert.deepEqual(savedCopy.marks,[2]);assert.equal(savedCopy.pos,savedCopy.here);
+  assert.equal(savedCopy.prefs.mode,'rsvp');assert.equal(savedCopy.prefs.wpm,350);
+  checks.push('Extension chapter offsets, temporary reading state, failed save, retry and save continues in library copy');
   assert.equal(errors.length,0,errors.join('\n'));await fs.writeFile(path.join(out,'results.json'),JSON.stringify({checks,a11y,errors},null,2));
   const violations=a11y.flatMap(r=>r.violations.map(v=>({theme:r.theme,surface:r.surface,...v})));console.log(JSON.stringify({checks,violations},null,2));
   assert.equal(violations.length,0,'Accessibility violations: '+violations.map(v=>v.id).join(', '));
