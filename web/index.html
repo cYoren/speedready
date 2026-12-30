@@ -1087,18 +1087,23 @@ function dictPairLabel(file){
   const m=/dict-([a-z]{2,3})-([a-z]{2,3})/.exec(file||'');
   return m?pairName(m[1],m[2]):T('dictionary');
 }
+// A file that is valid JSON but not this dictionary counts as failed: it is never kept, and Try again loads it again.
+function checkDict(d,src,tgt){
+  if(d?.src!==src||d.tgt!==tgt||['g','f','o'].some(k=>!d[k]||typeof d[k]!=='object'))throw new Error('Not a dictionary');
+  return d;
+}
 async function loadBundled(){
+  const m=/dict-([a-z]{2,3})-([a-z]{2,3})/.exec(S.bundle?.dict||'')||['','',''];
   try{
-    const d=await fetchJSON(S.bundle.dict,p=>{if(!$('#splash').classList.contains('hidden'))$('#pct').textContent=Math.round(p*100)+'%'});
+    const d=checkDict(await fetchJSON(S.bundle.dict,p=>{if(!$('#splash').classList.contains('hidden'))$('#pct').textContent=Math.round(p*100)+'%'}),m[1],m[2]);
     S.bundled=d;
     if(!S.book||S.book.lang===d.src&&S.native===d.tgt||!S.dict)S.dict=d;
     if(S.book&&S.book.lang===d.src&&S.native===d.tgt){S.dict=d;refreshGlosses();markUnknown();if(S.mode==='rsvp')drawRsvp()}
     if(S.dictError&&S.dictError.kind==='bundle')S.dictError=null;
     return d;
   }catch(e){
-    const m=/dict-([a-z]{2,3})-([a-z]{2,3})/.exec(S.bundle?.dict||'');
     S.bundled=null;
-    S.dictError={kind:'bundle',src:m?m[1]:'',tgt:m?m[2]:'',pair:dictPairLabel(S.bundle?.dict)};
+    S.dictError={kind:'bundle',src:m[1],tgt:m[2],pair:dictPairLabel(S.bundle?.dict)};
     return null;
   }
 }
@@ -1132,15 +1137,16 @@ async function dictFor(src){
   let d=null;
   try{
     const stored=await idb('readonly',s=>s.get(stash)).catch(()=>null);
-    if(stored)d=await unpack(stored).catch(()=>{idb('readwrite',s=>s.delete(stash)).catch(()=>{});return null});   // a bad copy: drop it, download again
+    if(stored)d=await unpack(stored).then(d=>checkDict(d,src,tgt)).catch(()=>{idb('readwrite',s=>s.delete(stash)).catch(()=>{});return null});   // a bad copy: drop it, download again
     if(!d){
       toast(T('dict_loading').replace('{pair}',pairName(src,tgt)));
       const r=await fetch(S.bundle.packs+'dict-'+key+'.json.gz?v='+v);if(!r.ok)throw new Error(r.status);
-      const buf=await r.arrayBuffer();d=await unpack(buf);   // throws on anything that is not a dictionary, before it is kept
+      const buf=await r.arrayBuffer();d=checkDict(await unpack(buf),src,tgt);   // throws on anything that is not a dictionary, before it is kept
       idb('readwrite',s=>{for(let o=1;o<v;o++)s.delete(o>1?key+'@'+o:key);return s.put(buf,stash)}).catch(()=>{});   // private mode etc.: works, just not offline
       PostHog.track('pack_downloaded',{pack:key});   // the language pair, never what is in it
     }
   }catch(e){
+    if(S.book?.lang!==src||S.native!==tgt)return null;   // the reader moved on: this pair is not wanted any more
     S.dictError={kind:'pack',src,tgt,pair:pairName(src,tgt)};
     notifyDict();return null;   // not cached: back online, Try again downloads it again
   }
@@ -2276,6 +2282,7 @@ addEventListener('storage',e=>{
     location.reload();return;
   }
   if(e.key==='sr:library'&&S.book)leaveIfRemoved(S.book);
+  if(e.key==='sr:analytics'){$('#t-analytics').classList.toggle('on',!PostHog.optedOut());syncSwitches()}
 });
 async function leaveIfRemoved(book){   // another tab changed the library
   buildLibrary();

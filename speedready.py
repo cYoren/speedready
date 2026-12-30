@@ -1517,8 +1517,9 @@ class Win(Adw.ApplicationWindow):
                 'Deutsch':('noun_gender','masculine','feminine','neuter'),
                 s.t('privacy'):('analytics',)}
         def upd(k,v):
-            s.cfg[k]=v;s.write_cfg();k in BOOK_PREFS and s.save_later();k in('beginner','native_lang') and s.setup_gloss();k=='ui_lang' and s.refresh_ui_text();s.apply()
-            k=='analytics' and not v and s.ph and s.ph.opt_out()   # off sends nothing and deletes the anonymous id
+            s.cfg[k]=v
+            if k=='analytics' and not v and s.ph:s.ph.opt_out()   # first: the anonymous id goes even when the settings file cannot be written
+            s.write_cfg();k in BOOK_PREFS and s.save_later();k in('beginner','native_lang') and s.setup_gloss();k=='ui_lang' and s.refresh_ui_text();s.apply()
         for gname,keys in groups.items():
             g=Adw.PreferencesGroup(title=gname);page.add(g)
             for k in keys:

@@ -65,7 +65,7 @@ class Analytics:
                         if not bak.exists():_write_atomic(bak,raw)
                 except Exception:pass
                 s.state={'first_value':False}
-        s.lock=threading.Lock();s.pending=[]
+        s.lock=threading.RLock();s.pending=[]   # the lock keeps the id whole while another thread switches analytics off
         if s.on:
             if not s.state.get('distinct_id'):s.state['distinct_id']=str(uuid.uuid4())
             s.save()   # the anonymous id must survive the first launch, long before any reading milestone
@@ -96,21 +96,23 @@ class Analytics:
                      **{'$process_person_profile':False})
         return {'event':name,'distinct_id':s.state['distinct_id'],'timestamp':now,'uuid':str(uuid.uuid4()),'properties':clean}
     def track(s,name,**props):
-        if not s.on:s._ensure_state();return
-        s._ensure_state();s._queue([s.event(name,props)])
+        with s.lock:
+            s._ensure_state()
+            if s.state.get('distinct_id'):s._queue([s.event(name,props)])   # no id: analytics is off
     def opt_out(s):
         """Off sends nothing at all and deletes the anonymous id; on again starts a new one."""
-        s._drop_identity()
+        with s.lock:s._drop_identity()
     def first_value(s,**props):
         """Once per device, the first time the reader finishes a real reading session."""
-        if not s.on:s._ensure_state();return
-        s._ensure_state()
-        if s.state.get('first_value'):return
-        s.state['first_value']=True;s.save()
-        s.track('first_value',**props)
+        with s.lock:
+            s._ensure_state()
+            if not s.state.get('distinct_id') or s.state.get('first_value'):return
+            s.state['first_value']=True;s.save()
+            s.track('first_value',**props)
     def _queue(s,batch):
         """One daemon thread per event: reading never waits for PostHog. close() gives the last ones time."""
-        t=threading.Thread(target=s._flush,args=(batch,),daemon=True);s.pending.append(t);t.start()
+        t=threading.Thread(target=s._flush,args=(batch,),daemon=True)
+        s.pending=[x for x in s.pending if x.is_alive()]+[t];t.start()
     def close(s,timeout=2.0):
         """Finalize before the process exits: a closing window's session event must not die with its daemon thread."""
         end=time.monotonic()+timeout

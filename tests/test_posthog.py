@@ -109,6 +109,17 @@ class Analytics(unittest.TestCase):
         a.track('reading_session_completed',wpm_bucket='250_399',minutes_bucket='5_14')
         a.close()                                   # a closing window must not lose it
         s.assertEqual(seen,['reading_session_completed'])
+    def test_switched_off_in_the_middle_of_an_event(s):
+        on=[True];a=s.make(enabled=lambda:on[0]);real=a._ensure_state
+        def off_first():on[0]=False;real()          # the reader switches off between two steps of the other thread
+        a._ensure_state=off_first
+        a.track('pack_downloaded',pack='de-pt');a.first_value(wpm_bucket='150_249');a.close()
+        s.assertEqual(a.send.sent,[])
+        s.assertFalse(a.path.exists());s.assertNotIn('distinct_id',a.state)
+    def test_finished_events_are_not_kept(s):
+        a=s.make()
+        for _ in range(5):a.track('app_opened');[t.join() for t in a.pending]
+        s.assertLessEqual(len(a.pending),1)
     def test_close_with_nothing_pending(s):
         a=s.make()
         s.assertIsNone(a.close())                    # an idle window closes without waiting or raising

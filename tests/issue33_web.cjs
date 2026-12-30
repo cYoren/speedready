@@ -110,6 +110,38 @@ srv.listen(0,'127.0.0.1',async()=>{
       checks.push('PostHog stops events and id writes after a wipe epoch change');
       await ctx.close();
     }
+    // Another language pair: damaged files are refused and never kept, and a late failure does not follow the reader.
+    {
+      const ctx=await browser.newContext({serviceWorkers:'block'});const p=await ctx.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message));
+      await p.addInitScript(()=>{if(!localStorage.getItem('sr:native')){localStorage.setItem('sr:native','"pt"');localStorage.setItem('sr:ui','"en"')}});
+      let body='{}',hits=0,hold=null;
+      await ctx.route('**/dict-fr-pt.json*',async r=>{hits++;if(hold)await hold;return r.fulfill(body?{body,headers:{'access-control-allow-origin':'*'}}:{status:503,body:''})});
+      await p.goto(base);await waitBoot(p);
+      const openFrench=()=>p.evaluate(()=>loadBook(textToBook('Le chat dort bien.','French','t:fr','fr')));
+      for(const bad of ['{}','{"src":"fr","tgt":"pt"}','{"src":"de","tgt":"pt","g":{},"f":{},"o":{}}']){
+        body=bad;const before=hits;await openFrench();
+        await p.waitForFunction(()=>S.dictError?.pair==='FR→PT');
+        assert.equal(hits,before+1);
+        assert.deepEqual(await p.evaluate(async()=>[pairPending(),/FR→PT/.test(noMarks()),(await idb('readonly',s=>s.getAllKeys())).filter(k=>String(k).startsWith('fr-pt')).length]),[false,true,0],bad);
+        await p.evaluate(async()=>loadBook(await starterBook()));
+        await p.waitForFunction(()=>!S.dictError&&S.dict.src==='de');
+      }
+      let release;hold=new Promise(r=>release=r);body='';const before=hits;
+      await openFrench();while(hits===before)await p.waitForTimeout(20);
+      await p.evaluate(async()=>loadBook(await starterBook()));release();hold=null;await p.waitForTimeout(300);
+      assert.deepEqual(await p.evaluate(()=>[S.dictError??null,$('#notice').classList.contains('on')]),[null,false],'a late failure of another book is not shown');
+      body='{"src":"fr","tgt":"pt","g":{"chat":"gato"},"f":{},"o":{}}';await openFrench();
+      await p.waitForFunction(()=>S.dict.src==='fr'&&glossOf('chat')[0]==='gato');
+      assert.deepEqual(errs,[]);checks.push('damaged and late dictionaries are refused, named and loaded again');
+      // The statistics switch shows the choice made in another tab.
+      const q=await ctx.newPage();await q.goto(base);await waitBoot(q);
+      for(const on of [false,true]){
+        await p.evaluate(()=>$('#t-analytics').onclick({target:$('#t-analytics')}));
+        await q.waitForFunction(on=>$('#t-analytics').classList.contains('on')===on&&$('#t-analytics').getAttribute('aria-checked')===String(on),on);
+      }
+      checks.push('the statistics switch follows another tab');
+      await ctx.close();
+    }
     console.log(JSON.stringify({checks},null,2));
   }catch(e){console.error(e);process.exitCode=1}finally{await browser.close();srv.close()}
 });
