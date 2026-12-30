@@ -21,12 +21,12 @@ const fs=require('node:fs/promises');
  await page.waitForFunction(()=>document.querySelector('#catalog-status').textContent.includes('books found'));
  const result=page.locator('#catalog-results .book').filter({has:page.locator('a[href="https://www.gutenberg.org/ebooks/11"]')});
  await result.locator('button').click();
- await page.waitForFunction(()=>S.book.id==='gutenberg:11',{},{timeout:65000});
+ await page.waitForFunction(()=>baseId(S.book.id)==='gutenberg:11',{},{timeout:65000});
  console.log('Live Gutenberg import:',await page.evaluate(()=>({title:S.book.title,lang:S.book.lang,words:S.book.words.length})));
  await page.reload();await page.locator('#splash').waitFor({state:'hidden'});
- if(await page.evaluate(()=>S.book.id)!=='gutenberg:11')throw Error('Saved book did not reopen');
+ if(await page.evaluate(()=>baseId(S.book.id))!=='gutenberg:11')throw Error('Saved book did not reopen');
  await page.context().setOffline(true);await page.reload();await page.locator('#splash').waitFor({state:'hidden'});
- if(await page.evaluate(()=>S.book.id)!=='gutenberg:11')throw Error('Offline book did not reopen');
+ if(await page.evaluate(()=>baseId(S.book.id))!=='gutenberg:11')throw Error('Offline book did not reopen');
  console.log('Offline reopen passed');await page.context().setOffline(false);
  for(const [lang,text] of [['ar','مَرْحَبًا بالعالم. هذه قصة قصيرة.'],['ja','私は本を読みます。楽しい物語です。'],['zh','我喜欢读书。这是一本有趣的书。']]){
   const data=await page.evaluate(async({lang,text})=>{const b=textToBook(text,'Test '+lang,'test:'+lang,lang);await saveBook(b);await loadBook(b);return {lang:S.book.lang,dir:page.dir,words:b.words.length,text:b.words.join('')}} ,{lang,text});

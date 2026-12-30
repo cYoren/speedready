@@ -84,7 +84,7 @@ try {
   if (book.title !== 'Speedready test article' || book.words < 300 || /Copyright|About/.test(book.text)) throw Error('Page text: ' + JSON.stringify({...book, text: book.text.slice(0, 200)}));
 
   // 2. Reading counts toward today's words; the popup (same extension origin) shows them.
-  const counted = await evaluate(frame, "(async () => { setWpm(1500); play(); await new Promise(r => setTimeout(r, 2500)); pause(); return (JSON.parse(localStorage.getItem('sr:days')) || {}); })()");
+  const counted = await evaluate(frame, "(async () => { setWpm(1500); play(); await new Promise(r => setTimeout(r, 2500)); pause(); await new Promise(r => setTimeout(r, 200)); return (JSON.parse(localStorage.getItem('sr:days')) || {}); })()");
   const today = Object.values(counted)[0] || 0;
   if (today < 20) throw Error('Words counted: ' + JSON.stringify(counted));
   await shot(page, 'overlay-1440');
@@ -110,7 +110,7 @@ try {
   await evaluate(page, "(() => { const r = document.createRange(); r.selectNodeContents(document.getElementById('p3')); getSelection().removeAllRanges(); getSelection().addRange(r); return true; })()");
   await readTab();
   const selFrame = await attach((await target('iframe', `chrome-extension://${id}/app/index.html`)).targetId);
-  const sel = await reader(selFrame);
+  const sel = await until('selection', () => evaluate(selFrame, "S.book?.temporary && document.getElementById('splash').classList.contains('hidden') && ({title: S.book.title, words: S.book.words.length, text: S.book.words.join(' ')})"));
   if (!sel.text.startsWith('Paragraph 3') || sel.words > 80) throw Error('Selection: ' + JSON.stringify({...sel, text: sel.text.slice(0, 120)}));
 
   // 5. A Spanish page: noun genders in color (casa red, jardín blue), loaded for that language only.

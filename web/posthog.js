@@ -55,7 +55,7 @@ const PostHog=(function(){
     const mem={},base=opts.store||{read:k=>{try{return localStorage.getItem(k)}catch(e){return null}},
                                    write:(k,v)=>{localStorage.setItem(k,v)}};   // throws in private mode: mem takes over
     const rd=k=>{if(k in mem)return mem[k];try{return base.read(k)}catch(e){return null}};
-    const wr=(k,v)=>{try{base.write(k,v);delete mem[k]}catch(e){mem[k]=v}};
+    const wr=(k,v)=>{try{base.write(k,v);delete mem[k];return true}catch(e){mem[k]=v;return false}};
     const post=opts.send||function(batch){
       try{
         fetch(HOST,{method:'POST',headers:{'Content-Type':'application/json'},
@@ -67,7 +67,8 @@ const PostHog=(function(){
       const props={app:'speedready',platform:platform(),app_version:VERSION,locale:locale(),$process_person_profile:false};
       return {event:name,distinct_id:id(),timestamp:new Date().toISOString(),uuid:uuid(),properties:props};
     };
-    const on=()=>!!key&&!inExtension()&&rd(OPT_KEY)!=='false';
+    const allowed=()=>typeof writesAllowed!=='function'||writesAllowed();
+    const on=()=>allowed()&&!!key&&!inExtension()&&rd(OPT_KEY)!=='false';
     const optedOut=()=>rd(OPT_KEY)==='false';
     return {
       on,optedOut,
@@ -78,10 +79,10 @@ const PostHog=(function(){
       },
       // Sent once, before the switch goes off: the last event we hear from this device.
       optOut(){
-        if(!key||inExtension())return;
+        if(!allowed()||!key||inExtension())return;
         post([event('settings_analytics_opt_out')]);
       },
-      setOptOut(off){wr(OPT_KEY,off?'false':'true')}
+      setOptOut(off){return allowed()&&wr(OPT_KEY,off?'false':'true')}
     };
   }
   const api=create();api.create=create;   // the test builds its own copies; the page uses this one

@@ -186,6 +186,15 @@ body.rsvp main{display:none}
   opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}
 #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 body:has(.sheet.on) #toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))}   /* an open sheet covers the bottom: never over its buttons */
+#notice{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom));
+  z-index:31;max-width:min(92vw,460px);width:max-content;background:var(--panel);border:1px solid var(--line);color:var(--fg);
+  padding:12px 16px;border-radius:12px;font-size:14px;line-height:1.45;box-shadow:0 8px 28px rgba(0,0,0,.45);
+  display:none;gap:12px;align-items:center;flex-wrap:wrap}
+#notice.on{display:flex}
+body:has(.sheet.on) #notice{bottom:auto;top:calc(16px + env(safe-area-inset-top))}
+#notice-actions{display:flex;gap:8px;flex-wrap:wrap}
+#notice .btn{min-height:36px;padding:6px 12px;font-size:13px}
+.btn.danger{color:var(--accent);border-color:var(--accent)}
 #splash{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:14px;padding:32px;text-align:center}
 #splash h1{font-size:26px;margin:0}
@@ -206,6 +215,7 @@ body:has(.sheet.on) #toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))
   <h1>Speedready</h1>
   <p role="status" id="splash-msg" data-t="loading">Preparing the dictionary…</p>
   <div id="pct">0%</div>
+  <button type="button" class="btn hidden" id="splash-retry" data-t="try_again">Try again</button>
 </div>
 
 <header>
@@ -231,6 +241,7 @@ body:has(.sheet.on) #toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))
 
 <!-- word sheet -->
 <div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="notice" role="status" aria-live="polite" aria-atomic="true"><span id="notice-text"></span><span id="notice-actions"></span></div>
 
 <div class="sheet" id="s-word"><div>
   <div class="grab"></div>
@@ -323,7 +334,9 @@ body:has(.sheet.on) #toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))
   <div class="row"><label for="goal" data-t="daily_goal">Daily goal (words)</label><select id="goal"></select></div>
   <div class="actions">
     <button class="btn" id="b-export" data-t="export">Export for Anki</button>
+    <button class="btn" id="b-words" data-t="saved_words">Saved words</button>
     <button class="btn" id="b-forget" data-t="forget_all">Forget all</button>
+    <button class="btn danger" id="b-delete-all" data-t="delete_all">Delete everything</button>
   </div>
   <h3 data-t="translate_into">Translations in</h3>
   <div class="list" id="natives"></div>
@@ -338,6 +351,48 @@ body:has(.sheet.on) #toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))
   <p style="color:var(--dim);font-size:13px;line-height:1.5;margin:0">
 <span data-t="about_text">Offline dictionary built from Wiktionary. Starter book: Japanische Märchen, public domain, from Project Gutenberg. Everything works without a connection after the first load.</span>
   </p>
+</div></div>
+
+<!-- saved words sheet -->
+<div class="sheet" id="s-words"><div>
+  <div class="grab"></div>
+  <h2 data-t="saved_words">Saved words</h2>
+  <p class="hint" data-t="saved_words_hint">Words you looked up. Delete a word to remove its card.</p>
+  <div class="list" id="words-list"></div>
+  <div class="actions"><button class="btn" id="b-words-export" data-t="export">Export for Anki</button></div>
+</div></div>
+
+<!-- remove book dialog -->
+<div class="sheet" id="s-remove"><div>
+  <div class="grab"></div>
+  <h2 data-t="remove_book">Remove from library</h2>
+  <p class="hint" id="rm-text"></p>
+  <p class="hint" data-t="remove_words_question">Also delete the words you looked up in this book?</p>
+  <div class="actions">
+    <button class="btn" id="rm-cancel" data-t="cancel">Cancel</button>
+    <button class="btn primary" id="rm-keep" data-t="remove_keep_words">Remove book, keep words</button>
+    <button class="btn danger" id="rm-words" data-t="remove_with_words">Remove book and words</button>
+  </div>
+</div></div>
+
+<!-- import results sheet -->
+<div class="sheet" id="s-results"><div>
+  <div class="grab"></div>
+  <h2 data-t="import_results">Import results</h2>
+  <div class="list" id="import-results"></div>
+  <div class="actions"><button class="btn primary" id="b-results-close" data-t="done">Done</button></div>
+</div></div>
+
+<!-- delete everything confirmation -->
+<div class="sheet" id="s-delete-all"><div>
+  <div class="grab"></div>
+  <h2 data-t="delete_all">Delete everything</h2>
+  <p class="hint" data-t="delete_all_warning">This deletes your books, positions, bookmarks, words, reading days, settings, backups, downloaded dictionaries and anonymous usage id. This cannot be undone.</p>
+  <div class="actions">
+    <button class="btn" id="da-cancel" data-t="cancel">Cancel</button>
+    <button class="btn" id="da-export" data-t="delete_words_first">Export words first</button>
+    <button class="btn danger" id="da-confirm" data-t="delete_all_confirm">Delete everything</button>
+  </div>
 </div></div>
 
 <script src="gender.js"></script>
@@ -696,6 +751,26 @@ Object.assign(UI.nl,{privacy:'Privacy',analytics_label:'Anonieme gebruiksgegeven
 Object.assign(UI.pl,{privacy:'Prywatność',analytics_label:'Udostępniaj anonimowe dane o użyciu',analytics_hint:'Które ekrany otwierasz i jak szybko czytasz, nigdy twoje książki ani wyszukiwane słowa'});
 Object.assign(UI.ru,{privacy:'Конфиденциальность',analytics_label:'Делиться анонимными данными об использовании',analytics_hint:'Какие экраны вы открываете и как быстро читаете, но не ваши книги и не слова, которые вы ищете'});
 Object.assign(UI.sv,{privacy:'Integritet',analytics_label:'Dela anonym användningsdata',analytics_hint:'Vilka vyer du öppnar och hur snabbt du läser, aldrig dina böcker eller orden du slår upp'});
+Object.assign(UI.en,{"damaged":"Some saved data could not be read ({what}). A backup was kept.","damaged_nobackup":"Some saved data could not be read ({what}).","not_saved":"Not saved: {what}.","try_again":"Try again","what_position":"your place","what_bookmarks":"bookmarks","what_words":"words","what_days":"reading days","what_library":"library","what_settings":"settings","what_book":"book","what_analytics":"usage statistics","delete_all":"Delete everything","delete_all_warning":"This deletes your books, positions, bookmarks, words, reading days, settings, backups, downloaded dictionaries and anonymous usage id. This cannot be undone.","delete_words_first":"Export words first","delete_all_confirm":"Delete everything","cancel":"Cancel","done":"Done","delete_word":"Delete word","saved_words":"Saved words","saved_words_hint":"Words you looked up. Delete a word to remove its card.","no_saved_words":"No saved words yet.","vocab_full":"Your saved words list is full. Export it before adding more.","remove_words_question":"Also delete the words you looked up in this book?","remove_keep_words":"Remove book, keep words","remove_with_words":"Remove book and words","remove_failed":"Could not remove “{t}”. The book is still in your library.","recovered_books":"Recovered {n} books that were not in your library.","import_results":"Import results","result_added":"Added to library","result_unsaved":"Opened, but could not be saved","result_failed":"Could not open","exported":"Download started. Import it in Anki with File › Import."});
+Object.assign(UI.pt,{"damaged":"Alguns dados salvos não puderam ser lidos ({what}). Uma cópia de segurança foi guardada.","damaged_nobackup":"Alguns dados salvos não puderam ser lidos ({what}).","not_saved":"Não foi salvo: {what}.","try_again":"Tentar de novo","what_position":"sua posição","what_bookmarks":"favoritos","what_words":"palavras","what_days":"dias de leitura","what_library":"biblioteca","what_settings":"ajustes","what_book":"livro","what_analytics":"estatísticas de uso","delete_all":"Apagar tudo","delete_all_warning":"Isto apaga seus livros, posições, favoritos, palavras, dias de leitura, ajustes, cópias de segurança, dicionários baixados e identificador anônimo de uso. Não dá para desfazer.","delete_words_first":"Exportar palavras primeiro","delete_all_confirm":"Apagar tudo","cancel":"Cancelar","done":"Concluído","delete_word":"Apagar palavra","saved_words":"Palavras salvas","saved_words_hint":"Palavras que você consultou. Apague uma palavra para remover seu cartão.","no_saved_words":"Nenhuma palavra salva ainda.","vocab_full":"Sua lista de palavras salvas está cheia. Exporte-a antes de adicionar mais.","remove_words_question":"Apagar também as palavras que você consultou neste livro?","remove_keep_words":"Remover livro, manter palavras","remove_with_words":"Remover livro e palavras","remove_failed":"Não foi possível remover “{t}”. O livro continua na sua biblioteca.","recovered_books":"{n} livros recuperados que não estavam na biblioteca.","import_results":"Resultado da importação","result_added":"Adicionado à biblioteca","result_unsaved":"Aberto, mas não foi possível salvar","result_failed":"Não foi possível abrir","exported":"Download iniciado. Importe no Anki em Arquivo › Importar."});
+Object.assign(UI.es,{"damaged":"Algunos datos guardados no se pudieron leer ({what}). Se conservó una copia de seguridad.","damaged_nobackup":"Algunos datos guardados no se pudieron leer ({what}).","not_saved":"No guardado: {what}.","try_again":"Intentar de nuevo","what_position":"tu posición","what_bookmarks":"marcadores","what_words":"palabras","what_days":"días de lectura","what_library":"biblioteca","what_settings":"ajustes","what_book":"libro","what_analytics":"estadísticas de uso","delete_all":"Borrar todo","delete_all_warning":"Esto borra tus libros, posiciones, marcadores, palabras, días de lectura, ajustes, copias de seguridad, diccionarios descargados e identificador anónimo de uso. No se puede deshacer.","delete_words_first":"Exportar palabras primero","delete_all_confirm":"Borrar todo","cancel":"Cancelar","done":"Listo","delete_word":"Borrar palabra","saved_words":"Palabras guardadas","saved_words_hint":"Palabras que consultaste. Borra una palabra para quitar su tarjeta.","no_saved_words":"Aún no hay palabras guardadas.","vocab_full":"Tu lista de palabras guardadas está llena. Expórtala antes de añadir más.","remove_words_question":"¿Borrar también las palabras que consultaste en este libro?","remove_keep_words":"Quitar libro, conservar palabras","remove_with_words":"Quitar libro y palabras","remove_failed":"No se pudo quitar «{t}». El libro sigue en tu biblioteca.","recovered_books":"Se recuperaron {n} libros que no estaban en la biblioteca.","import_results":"Resultado de la importación","result_added":"Añadido a la biblioteca","result_unsaved":"Abierto, pero no se pudo guardar","result_failed":"No se pudo abrir","exported":"Descarga iniciada. Impórtalo en Anki con Archivo › Importar."});
+Object.assign(UI.fr,{"damaged":"Certaines données enregistrées n’ont pas pu être lues ({what}). Une sauvegarde a été conservée.","damaged_nobackup":"Certaines données enregistrées n’ont pas pu être lues ({what}).","not_saved":"Non enregistré : {what}.","try_again":"Réessayer","what_position":"ta position","what_bookmarks":"marque-pages","what_words":"mots","what_days":"jours de lecture","what_library":"bibliothèque","what_settings":"réglages","what_book":"livre","what_analytics":"statistiques d’usage","delete_all":"Tout supprimer","delete_all_warning":"Cela supprime tes livres, positions, marque-pages, mots, jours de lecture, réglages, sauvegardes, dictionnaires téléchargés et identifiant anonyme d’usage. C’est irréversible.","delete_words_first":"Exporter les mots d’abord","delete_all_confirm":"Tout supprimer","cancel":"Annuler","done":"Terminé","delete_word":"Supprimer le mot","saved_words":"Mots enregistrés","saved_words_hint":"Les mots que tu as cherchés. Supprime un mot pour retirer sa fiche.","no_saved_words":"Aucun mot enregistré pour l’instant.","vocab_full":"Ta liste de mots enregistrés est pleine. Exporte-la avant d’en ajouter.","remove_words_question":"Supprimer aussi les mots cherchés dans ce livre ?","remove_keep_words":"Retirer le livre, garder les mots","remove_with_words":"Retirer le livre et les mots","remove_failed":"Impossible de retirer « {t} ». Le livre reste dans ta bibliothèque.","recovered_books":"{n} livres récupérés qui n’étaient pas dans la bibliothèque.","import_results":"Résultat de l’import","result_added":"Ajouté à la bibliothèque","result_unsaved":"Ouvert, mais impossible de l’enregistrer","result_failed":"Impossible d’ouvrir","exported":"Téléchargement lancé. Importe-le dans Anki avec Fichier › Importer."});
+Object.assign(UI.de,{"damaged":"Einige gespeicherte Daten konnten nicht gelesen werden ({what}). Eine Sicherung wurde aufbewahrt.","damaged_nobackup":"Einige gespeicherte Daten konnten nicht gelesen werden ({what}).","not_saved":"Nicht gespeichert: {what}.","try_again":"Erneut versuchen","what_position":"deine Stelle","what_bookmarks":"Lesezeichen","what_words":"Wörter","what_days":"Lesetage","what_library":"Bibliothek","what_settings":"Einstellungen","what_book":"Buch","what_analytics":"Nutzungsdaten","delete_all":"Alles löschen","delete_all_warning":"Dadurch werden deine Bücher, Stellen, Lesezeichen, Wörter, Lesetage, Einstellungen, Sicherungen, heruntergeladenen Wörterbücher und die anonyme Nutzungskennung gelöscht. Das lässt sich nicht rückgängig machen.","delete_words_first":"Zuerst Wörter exportieren","delete_all_confirm":"Alles löschen","cancel":"Abbrechen","done":"Fertig","delete_word":"Wort löschen","saved_words":"Gespeicherte Wörter","saved_words_hint":"Wörter, die du nachgeschlagen hast. Lösche ein Wort, um seine Karte zu entfernen.","no_saved_words":"Noch keine gespeicherten Wörter.","vocab_full":"Deine Liste gespeicherter Wörter ist voll. Exportiere sie, bevor du mehr hinzufügst.","remove_words_question":"Auch die Wörter löschen, die du in diesem Buch nachgeschlagen hast?","remove_keep_words":"Buch entfernen, Wörter behalten","remove_with_words":"Buch und Wörter entfernen","remove_failed":"„{t}“ konnte nicht entfernt werden. Das Buch bleibt in deiner Bibliothek.","recovered_books":"{n} Bücher wiederhergestellt, die nicht in der Bibliothek waren.","import_results":"Import-Ergebnis","result_added":"Zur Bibliothek hinzugefügt","result_unsaved":"Geöffnet, aber nicht gespeichert","result_failed":"Konnte nicht geöffnet werden","exported":"Download gestartet. Importiere die Datei in Anki über Datei › Importieren."});
+Object.assign(UI.it,{"damaged":"Alcuni dati salvati non sono stati letti ({what}). È stata conservata una copia di sicurezza.","damaged_nobackup":"Alcuni dati salvati non sono stati letti ({what}).","not_saved":"Non salvato: {what}.","try_again":"Riprova","what_position":"la tua posizione","what_bookmarks":"segnalibri","what_words":"parole","what_days":"giorni di lettura","what_library":"biblioteca","what_settings":"impostazioni","what_book":"libro","what_analytics":"statistiche d’uso","delete_all":"Elimina tutto","delete_all_warning":"Questo elimina i tuoi libri, posizioni, segnalibri, parole, giorni di lettura, impostazioni, copie di sicurezza, dizionari scaricati e identificatore anonimo d’uso. Non si può annullare.","delete_words_first":"Esporta prima le parole","delete_all_confirm":"Elimina tutto","cancel":"Annulla","done":"Fatto","delete_word":"Elimina parola","saved_words":"Parole salvate","saved_words_hint":"Parole che hai cercato. Elimina una parola per togliere la sua scheda.","no_saved_words":"Ancora nessuna parola salvata.","vocab_full":"La tua lista di parole salvate è piena. Esportala prima di aggiungerne altre.","remove_words_question":"Eliminare anche le parole cercate in questo libro?","remove_keep_words":"Togli il libro, tieni le parole","remove_with_words":"Togli libro e parole","remove_failed":"Non è stato possibile togliere «{t}». Il libro resta nella tua biblioteca.","recovered_books":"Recuperati {n} libri che non erano nella biblioteca.","import_results":"Esito dell’importazione","result_added":"Aggiunto alla biblioteca","result_unsaved":"Aperto, ma non è stato possibile salvarlo","result_failed":"Non è stato possibile aprirlo","exported":"Download avviato. Importalo in Anki con File › Importa."});
+Object.assign(UI.nl,{"damaged":"Sommige opgeslagen gegevens konden niet worden gelezen ({what}). Er is een reservekopie bewaard.","damaged_nobackup":"Sommige opgeslagen gegevens konden niet worden gelezen ({what}).","not_saved":"Niet bewaard: {what}.","try_again":"Opnieuw proberen","what_position":"je plek","what_bookmarks":"bladwijzers","what_words":"woorden","what_days":"leesdagen","what_library":"bibliotheek","what_settings":"instellingen","what_book":"boek","what_analytics":"gebruiksgegevens","delete_all":"Alles verwijderen","delete_all_warning":"Dit verwijdert je boeken, plekken, bladwijzers, woorden, leesdagen, instellingen, reservekopieën, gedownloade woordenboeken en anonieme gebruiks-id. Dit kan niet ongedaan worden gemaakt.","delete_words_first":"Eerst woorden exporteren","delete_all_confirm":"Alles verwijderen","cancel":"Annuleren","done":"Klaar","delete_word":"Woord verwijderen","saved_words":"Bewaarde woorden","saved_words_hint":"Woorden die je hebt opgezocht. Verwijder een woord om de kaart weg te halen.","no_saved_words":"Nog geen bewaarde woorden.","vocab_full":"Je lijst met bewaarde woorden is vol. Exporteer hem voordat je meer toevoegt.","remove_words_question":"Ook de woorden verwijderen die je in dit boek hebt opgezocht?","remove_keep_words":"Boek verwijderen, woorden houden","remove_with_words":"Boek en woorden verwijderen","remove_failed":"“{t}” kon niet worden verwijderd. Het boek staat nog in je bibliotheek.","recovered_books":"{n} boeken hersteld die niet in je bibliotheek stonden.","import_results":"Importresultaat","result_added":"Aan bibliotheek toegevoegd","result_unsaved":"Geopend, maar niet bewaard","result_failed":"Kon niet worden geopend","exported":"Download gestart. Importeer het in Anki via Bestand › Importeren."});
+Object.assign(UI.pl,{"damaged":"Niektórych zapisanych danych nie udało się odczytać ({what}). Zachowano kopię zapasową.","damaged_nobackup":"Niektórych zapisanych danych nie udało się odczytać ({what}).","not_saved":"Nie zapisano: {what}.","try_again":"Spróbuj ponownie","what_position":"twoja pozycja","what_bookmarks":"zakładki","what_words":"słowa","what_days":"dni czytania","what_library":"biblioteka","what_settings":"ustawienia","what_book":"książka","what_analytics":"statystyki użycia","delete_all":"Usuń wszystko","delete_all_warning":"To usunie twoje książki, pozycje, zakładki, słowa, dni czytania, ustawienia, kopie zapasowe, pobrane słowniki i anonimowy identyfikator użycia. Tego nie da się cofnąć.","delete_words_first":"Najpierw wyeksportuj słowa","delete_all_confirm":"Usuń wszystko","cancel":"Anuluj","done":"Gotowe","delete_word":"Usuń słowo","saved_words":"Zapisane słowa","saved_words_hint":"Słowa, które sprawdzasz. Usuń słowo, aby usunąć jego kartę.","no_saved_words":"Brak zapisanych słów.","vocab_full":"Twoja lista zapisanych słów jest pełna. Wyeksportuj ją przed dodaniem kolejnych.","remove_words_question":"Usunąć też słowa sprawdzone w tej książce?","remove_keep_words":"Usuń książkę, zostaw słowa","remove_with_words":"Usuń książkę i słowa","remove_failed":"Nie udało się usunąć „{t}”. Książka pozostaje w bibliotece.","recovered_books":"Odzyskano książki, których nie było w bibliotece: {n}.","import_results":"Wynik importu","result_added":"Dodano do biblioteki","result_unsaved":"Otwarto, ale nie udało się zapisać","result_failed":"Nie udało się otworzyć","exported":"Pobieranie rozpoczęte. Zaimportuj w Anki przez Plik › Importuj."});
+Object.assign(UI.ru,{"damaged":"Некоторые сохранённые данные не удалось прочитать ({what}). Резервная копия сохранена.","damaged_nobackup":"Некоторые сохранённые данные не удалось прочитать ({what}).","not_saved":"Не сохранено: {what}.","try_again":"Повторить","what_position":"ваше место","what_bookmarks":"закладки","what_words":"слова","what_days":"дни чтения","what_library":"библиотека","what_settings":"настройки","what_book":"книга","what_analytics":"статистика использования","delete_all":"Удалить всё","delete_all_warning":"Будут удалены ваши книги, места чтения, закладки, слова, дни чтения, настройки, резервные копии, загруженные словари и анонимный идентификатор использования. Отменить это нельзя.","delete_words_first":"Сначала экспортировать слова","delete_all_confirm":"Удалить всё","cancel":"Отмена","done":"Готово","delete_word":"Удалить слово","saved_words":"Сохранённые слова","saved_words_hint":"Слова, которые вы искали. Удалите слово, чтобы убрать карточку.","no_saved_words":"Сохранённых слов пока нет.","vocab_full":"Список сохранённых слов заполнен. Экспортируйте его перед добавлением новых.","remove_words_question":"Удалить также слова, которые вы искали в этой книге?","remove_keep_words":"Убрать книгу, оставить слова","remove_with_words":"Убрать книгу и слова","remove_failed":"Не удалось убрать «{t}». Книга осталась в библиотеке.","recovered_books":"Восстановлено книг, которых не было в библиотеке: {n}.","import_results":"Результат импорта","result_added":"Добавлено в библиотеку","result_unsaved":"Открыто, но не удалось сохранить","result_failed":"Не удалось открыть","exported":"Загрузка началась. Импортируйте файл в Anki через Файл › Импорт."});
+Object.assign(UI.sv,{"damaged":"En del sparade data kunde inte läsas ({what}). En säkerhetskopia sparades.","damaged_nobackup":"En del sparade data kunde inte läsas ({what}).","not_saved":"Inte sparat: {what}.","try_again":"Försök igen","what_position":"din plats","what_bookmarks":"bokmärken","what_words":"ord","what_days":"läsdagar","what_library":"biblioteket","what_settings":"inställningarna","what_book":"boken","what_analytics":"användningsstatistik","delete_all":"Radera allt","delete_all_warning":"Detta raderar dina böcker, platser, bokmärken, ord, läsdagar, inställningar, säkerhetskopior, nedladdade ordböcker och anonyma användnings-id. Det går inte att ångra.","delete_words_first":"Exportera orden först","delete_all_confirm":"Radera allt","cancel":"Avbryt","done":"Klar","delete_word":"Radera ord","saved_words":"Sparade ord","saved_words_hint":"Ord du har slagit upp. Radera ett ord för att ta bort dess kort.","no_saved_words":"Inga sparade ord än.","vocab_full":"Din lista med sparade ord är full. Exportera den innan du lägger till fler.","remove_words_question":"Radera också orden du slog upp i den här boken?","remove_keep_words":"Ta bort boken, behåll orden","remove_with_words":"Ta bort boken och orden","remove_failed":"Kunde inte ta bort ”{t}”. Boken finns kvar i biblioteket.","recovered_books":"Återställde {n} böcker som inte fanns i biblioteket.","import_results":"Importresultat","result_added":"Tillagd i biblioteket","result_unsaved":"Öppnad, men kunde inte sparas","result_failed":"Kunde inte öppnas","exported":"Nedladdningen har börjat. Importera den i Anki via Arkiv › Importera."});
+Object.assign(UI.en,{start_failed:"Could not start the reader. Check your connection or storage, then try again."});
+Object.assign(UI.pt,{start_failed:"Não foi possível iniciar o leitor. Verifique a conexão ou o espaço de armazenamento e tente de novo."});
+Object.assign(UI.es,{start_failed:"No se pudo iniciar el lector. Comprueba la conexión o el almacenamiento e inténtalo de nuevo."});
+Object.assign(UI.fr,{start_failed:"Impossible de démarrer le lecteur. Vérifie la connexion ou le stockage, puis réessaie."});
+Object.assign(UI.de,{start_failed:"Der Reader konnte nicht gestartet werden. Prüfe Verbindung oder Speicher und versuche es erneut."});
+Object.assign(UI.it,{start_failed:"Non è stato possibile avviare il lettore. Controlla connessione o spazio e riprova."});
+Object.assign(UI.nl,{start_failed:"De lezer kon niet starten. Controleer verbinding of opslag en probeer het opnieuw."});
+Object.assign(UI.pl,{start_failed:"Nie udało się uruchomić czytnika. Sprawdź połączenie lub pamięć i spróbuj ponownie."});
+Object.assign(UI.ru,{start_failed:"Не удалось запустить читалку. Проверьте подключение или память и повторите попытку."});
+Object.assign(UI.sv,{start_failed:"Kunde inte starta läsaren. Kontrollera anslutning eller lagring och försök igen."});
 const LANGS=Object.keys(UI).map(c=>{const n=new Intl.DisplayNames([c],{type:'language'}).of(c);return [c,n[0].toUpperCase()+n.slice(1)]});   // every interface language, named in itself
 // Which language this build reads and glosses into comes from bundle.json and the dictionary's own
 // src/tgt fields, so swapping the shipped pair is a rebuild of the assets, not an edit to this file.
@@ -705,7 +780,7 @@ function buildLangList(){
   const box=$('#langs');if(!box)return;box.replaceChildren();
   LANGS.forEach(([code,name])=>{
     const b=document.createElement('button');b.textContent=name;b.className=code===S.ui?'on':'';
-    b.onclick=()=>{S.ui=code;LS.set('ui',code);applyLang();refreshGlosses()};
+    b.onclick=()=>{S.ui=code;saveSetting('ui',code);applyLang();refreshGlosses()};
     box.appendChild(b);
   });
 }
@@ -725,8 +800,126 @@ function applyLang(){
 }
 
 //////////////////// state ////////////////////
-const LS={get:(k,d)=>{try{const v=localStorage.getItem('sr:'+k);return v===null?d:JSON.parse(v)}catch{return d}},
-          set:(k,v)=>{try{localStorage.setItem('sr:'+k,JSON.stringify(v));return true}catch{return false}}};
+var SR_READY=false;
+// Stored data is shared by tabs and survives updates. Reads never trust a stored value blindly:
+// unreadable JSON or a wrong shape is copied to a backup key first (never overwritten with a default),
+// the readable part is kept, and the reader is told once. Writes re-read and merge under a Web Lock.
+const LS=(()=>{
+  const unreadable=new Set(),pending=new Map(), damaged=new Map(), rawKey=k=>'sr:'+k;
+  const labelOf=k=>k.startsWith('pos:')?'what_position':k.startsWith('marks:')?'what_bookmarks':
+    k==='learned'||k==='unknown'||k==='vocab'?'what_words':k==='days'?'what_days':
+    k==='library'?'what_library':k==='lastBook'?'what_book':'what_settings';
+  const clean=(k,v,d)=>{
+    if(k==='goal')return Number.isSafeInteger(v)&&v>0?v:null;
+    if(k==='wpm')return Number.isFinite(v)&&v>=40&&v<=1500?v:null;
+    if(k==='size')return Number.isFinite(v)&&v>=13&&v<=30?v:null;
+    if(k==='rate')return Number.isFinite(v)&&v>=.5&&v<=1.6?v:null;
+    if(Array.isArray(d)){
+      if(!Array.isArray(v))return null;
+      if(k==='learned'||k==='unknown')return v.filter(x=>typeof x==='string');
+      if(k==='vocab')return v.filter(x=>Array.isArray(x)&&x.length>=5&&x.slice(0,5).every(y=>typeof y==='string')&&(x[5]===undefined||typeof x[5]==='string')&&(x[6]===undefined||typeof x[6]==='string')).map(x=>x.slice(0,7));
+      if(k==='library')return v.filter(x=>x&&typeof x==='object'&&typeof x.id==='string'&&typeof x.title==='string');
+      if(k.startsWith('marks:'))return v.filter(x=>Number.isInteger(x)&&x>=0);
+      return v;
+    }
+    if(k==='days'){
+      if(!v||typeof v!=='object'||Array.isArray(v))return null;
+      const out={};for(const [day,n] of Object.entries(v))if(/^\d{4}-\d{2}-\d{2}$/.test(day)&&typeof n==='number'&&Number.isFinite(n)&&n>=0)out[day]=Math.floor(n);return out;
+    }
+    if(k.startsWith('pos:'))return typeof v==='number'&&Number.isFinite(v)&&v>=0?Math.trunc(v):null;
+    if(k.startsWith('prefs:')){
+      if(!v||typeof v!=='object'||Array.isArray(v))return null;
+      const out={};
+      if(Number.isFinite(v.wpm)&&v.wpm>=40&&v.wpm<=1500)out.wpm=v.wpm;
+      if(v.mode==='pacer'||v.mode==='rsvp')out.mode=v.mode;
+      if(typeof v.gloss==='boolean')out.gloss=v.gloss;
+      if(typeof v.tts==='boolean')out.tts=v.tts;
+      if(typeof v.chunk==='number'&&Number.isFinite(v.chunk))out.chunk=v.chunk;
+      return out;
+    }
+    if(k.startsWith('clean:')&&Array.isArray(v))return v.length===2&&(v[0]===null||Number.isInteger(v[0]))&&Array.isArray(v[1])&&v[1].every(Number.isInteger)?v:null;
+    if(typeof d==='boolean')return typeof v==='boolean'?v:null;
+    if(typeof d==='number')return typeof v==='number'&&Number.isFinite(v)?v:null;
+    if(k==='ui'||k==='native'||k==='voiceName'||k==='lastBook'||typeof d==='string')return typeof v==='string'?v:null;
+    if(k==='first_value')return typeof v==='boolean'?v:null;
+    if(d&&typeof d==='object')return v&&typeof v==='object'&&!Array.isArray(v)?v:null;
+    return v;
+  };
+  const quarantine=(k,raw,d,salvage=false)=>{
+    if(!writesAllowed()||pending.get(k)===raw)return d;
+    const entry=damaged.get(k)||{label:labelOf(k),backed:true};
+    let ok=false;
+    try{
+      const base='sr:backup:'+k;
+      let bk=base;
+      for(let n=1;localStorage.getItem(bk)!==null;n++)bk=base+'-'+n;
+      localStorage.setItem(bk,raw);ok=true;
+    }catch{ok=false}
+    if(ok){
+      try{
+        if(salvage)localStorage.setItem(rawKey(k),JSON.stringify(d));   // keep the readable part, the raw copy is in backup
+        else localStorage.removeItem(rawKey(k));                         // never write an empty default over unreadable data
+      }catch{}
+    }else pending.set(k,raw);
+    damaged.set(k,{label:entry.label,backed:entry.backed&&ok});
+    if(SR_READY)setTimeout(()=>showDamaged(),0);
+    return d;
+  };
+  return {
+    damaged,unreadable,
+    get(k,d){
+      let raw;try{raw=localStorage.getItem(rawKey(k));unreadable.delete(k)}catch{unreadable.add(k);return d}
+      if(raw===null)return d;
+      let v;try{v=JSON.parse(raw)}catch{return quarantine(k,raw,d)}
+      const out=clean(k,v,d);
+      if(out===null)return quarantine(k,raw,d);
+      if(JSON.stringify(out)!==JSON.stringify(v)){const r=quarantine(k,raw,out,true);return r}
+      return out;
+    },
+    set(k,v){
+      if(k!=='wipe'&&!writesAllowed())return false;
+      if(unreadable.has(k))return false;
+      if(pending.has(k)){
+        const raw=pending.get(k);
+        try{
+          const base='sr:backup:'+k;let bk=base;
+          for(let n=1;localStorage.getItem(bk)!==null;n++)bk=base+'-'+n;
+          localStorage.setItem(bk,raw);localStorage.removeItem(rawKey(k));pending.delete(k);
+        }catch{return false}
+      }
+      try{localStorage.setItem(rawKey(k),JSON.stringify(v));return true}catch{return false}
+    },
+    remove(k){
+      if(k!=='wipe'&&!writesAllowed())return false;
+      try{localStorage.removeItem(rawKey(k));return true}catch{return false}
+    },
+    labelOf
+  };
+})();
+function hasWipe(){try{return localStorage.getItem('sr:wipe')!==null}catch{return false}}
+function clearLocalExceptAnalytics(){
+  const keep=new Set(['sr:analytics','sr:wipe','sr:epoch']),drop=[];
+  try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('sr:')&&!keep.has(k))drop.push(k)}}catch{return false}
+  let ok=true;for(const k of drop){try{localStorage.removeItem(k)}catch{ok=false}}
+  return ok;
+}
+if(hasWipe())clearLocalExceptAnalytics();   // an interrupted "Delete everything" finishes before anything loads
+const PAGE_EPOCH=(()=>{try{return localStorage.getItem('sr:epoch')||null}catch{return null}})();
+function writesAllowed(){
+  try{return localStorage.getItem('sr:wipe')===null&&(localStorage.getItem('sr:epoch')||null)===PAGE_EPOCH}catch{return false}
+}
+let lockTail=Promise.resolve();   // a shell without Web Locks has a single page: a queue does the same job
+function withStateLock(fn){
+  if(navigator.locks?.request)return navigator.locks.request('speedready-state',fn);
+  const run=lockTail.then(fn);lockTail=run.catch(()=>{});return run;
+}
+// Under the lock the stored list is the current one, so a change is applied to it and never to this tab's older copy.
+function changeList(k,idOf,add=[],removeIds=[]){
+  const stored=LS.get(k,[]),drop=new Set([...removeIds,...add.map(idOf)]);
+  const merged=[...stored.filter(x=>!drop.has(idOf(x))),...add];
+  return LS.set(k,merged)?{ok:true,merged}:{ok:false,merged:stored};
+}
+const updateList=(k,idOf,add,removeIds)=>withStateLock(()=>changeList(k,idOf,add,removeIds));
 const Awake=WakeLock.create();Awake.bind();   // screen wake lock for playback and static reading
 const S={dict:null,bundle:null,book:null,i:0,timer:null,playing:false,cells:[],pageA:0,pageB:0,
          ui:LS.get('ui',null),mode:'pacer',
@@ -734,13 +927,62 @@ const S={dict:null,bundle:null,book:null,i:0,timer:null,playing:false,cells:[],p
          wpm:LS.get('wpm',120),gloss:LS.get('gloss',true),dark:LS.get('dark',!matchMedia('(prefers-color-scheme: light)').matches),
          size:LS.get('size',19),tts:LS.get('tts',false),learned:new Set(LS.get('learned',[])),
          voice:null,voiceName:LS.get('voiceName',null),rate:LS.get('rate',0.9),speaking:false,warm:false,
-         genderOn:LS.get('gender',true),bundled:null,native:LS.get('native',null)};
+         genderOn:LS.get('gender',true),bundled:null,native:LS.get('native',null),posAt:0,shown:-1,wiping:false,booting:false,prefs:{}};
 const $=s=>document.querySelector(s), page=$('#page');
 function syncSwitches(){for(const id of ['t-gloss','t-gender','t-dark','t-tts','t-analytics'])$('#'+id).setAttribute('aria-checked',String($('#'+id).classList.contains('on')))}
 let toastTimer=null;
 function toast(msg){
   const t=$('#toast'); t.textContent=msg; t.classList.add('on');
   clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('on'),msg.length>60?6500:3200);
+}
+const notices=[];   // the first one is on screen
+function showNotice(msg,actions=[],key=msg){
+  let n=notices.find(x=>x.key===key);
+  if(n&&n.msg===msg){n.actions=actions;return}
+  if(n)Object.assign(n,{msg,actions});else notices.push(n={key,msg,actions});
+  if(notices[0]===n)drawNotice();
+}
+function drawNotice(){
+  const n=notices[0],bar=$('#notice-actions');
+  $('#notice').classList.toggle('on',!!n);$('#notice-text').textContent=n?n.msg:'';bar.replaceChildren();
+  if(!n)return;
+  n.actions.forEach((a,i)=>{
+    const b=document.createElement('button');b.type='button';b.className='btn primary';b.textContent=a.label;
+    b.onclick=async()=>{
+      b.disabled=true;const actions=n.actions;
+      let ok;try{ok=await actions[i].fn()}catch{ok=false}
+      b.disabled=false;
+      if(ok!==false&&n.actions===actions)closeNotice(n);
+    };
+    bar.appendChild(b);
+  });
+  const x=document.createElement('button');x.type='button';x.className='btn icon';x.textContent='×';x.setAttribute('aria-label',T('close'));
+  x.onclick=()=>clearNotice();bar.appendChild(x);
+}
+function closeNotice(n){const at=notices.indexOf(n);if(at<0)return;notices.splice(at,1);if(!at)drawNotice()}
+function clearNotice(){if(notices[0]?.key==='unsaved')unsaved.clear();closeNotice(notices[0])}
+// Everything storage refused, in one notice. A newer failure of the same thing replaces the older one, a later success clears it.
+const unsaved=new Map();
+function notSaved(what,retry,key=what){unsaved.set(key,{what:[].concat(what),retry});drawUnsaved()}
+function nowSaved(key){if(unsaved.delete(key))drawUnsaved()}
+function drawUnsaved(){
+  if(!unsaved.size)return closeNotice(notices.find(n=>n.key==='unsaved'));
+  const what=[...new Set([...unsaved.values()].flatMap(x=>x.what))].map(k=>T(k)).join(', ');
+  showNotice(T('not_saved').replace('{what}',what),[{label:T('try_again'),fn:retryUnsaved}],'unsaved');
+}
+async function retryUnsaved(){
+  for(const [key,x] of [...unsaved]){
+    let ok;try{ok=await x.retry()}catch{ok=false}
+    if(ok!==false&&unsaved.get(key)===x)unsaved.delete(key);
+  }
+  drawUnsaved();return !unsaved.size;
+}
+function showDamaged(){
+  const map=LS.damaged;if(!map.size)return;
+  const labels=[...new Set([...map.values()].map(x=>x.label))].map(k=>T(k));
+  const allBacked=[...map.values()].every(x=>x.backed);
+  map.clear();
+  showNotice(T(allBacked?'damaged':'damaged_nobackup').replace('{what}',labels.join(', ')));
 }
 const strip=w=>w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'');
 
@@ -774,12 +1016,16 @@ const lk=l=>(S.book?S.book.lang:'')+':'+l;   // learned and still-learning words
 const isLearned=lemma=>S.learned.has(lk(lemma));
 function lemmaOf(word){return glossOf(word)[1]}
 const isUnknown=w=>S.unknown.has(lk(lemmaOf(w)));
-function setUnknown(word,flag){
-  const l=lemmaOf(word);if(!l)return;
-  flag?S.unknown.add(lk(l)):S.unknown.delete(lk(l));
-  LS.set('unknown',[...S.unknown]);
-  $('#n-unknown').textContent=S.unknown.size;
-  markUnknown();
+function applyUnknownView(){$('#n-unknown').textContent=S.unknown.size;markUnknown()}
+async function setUnknown(word,flag,id=lk(lemmaOf(word))){
+  if(!id)return false;
+  const had=S.unknown.has(id);
+  if(flag===had)return true;
+  const res=await updateList('unknown',x=>x,flag?[id]:[],flag?[]:[id]);
+  if(!res.ok){
+    notSaved('what_words',()=>setUnknown(word,flag,id),'unknown:'+id);return false;
+  }
+  S.unknown=new Set(res.merged);applyUnknownView();return true;
 }
 function markUnknown(){
   for(let k=0;k<S.cells.length;k++)
@@ -810,12 +1056,12 @@ function idb(mode,fn){return new Promise((ok,no)=>{
   r.onerror=()=>no(r.error||new Error('IndexedDB open failed'));
   r.onblocked=()=>no(new Error('IndexedDB open blocked'));
   r.onsuccess=()=>{
+    const db=r.result,end=f=>{db.close();f()};
     try{
-      const tx=r.result.transaction('dicts',mode),q=fn(tx.objectStore('dicts'));
-      tx.oncomplete=()=>ok(q?.result);
-      tx.onerror=()=>no(tx.error||q?.error||new Error('IndexedDB transaction failed'));
-      tx.onabort=()=>no(tx.error||q?.error||new Error('IndexedDB transaction aborted'));
-    }catch(e){no(e)}
+      const tx=db.transaction('dicts',mode),q=fn(tx.objectStore('dicts'));
+      tx.oncomplete=()=>end(()=>ok(q?.result));
+      tx.onabort=()=>end(()=>no(tx.error||new Error('IndexedDB transaction aborted')));   // an error ends here too; q.error may not be readable yet
+    }catch(e){end(()=>no(e))}
   };
 })}
 async function unpack(buf){   // gzip from a static host, or already unpacked by a server that sent Content-Encoding
@@ -853,7 +1099,7 @@ function buildNativeList(){
   const box=$('#natives');if(!box||!S.bundle)return;box.replaceChildren();
   for(const[code,name]of Object.entries(S.bundle.languages)){
     const b=document.createElement('button');b.textContent=name;b.className=code===S.native?'on':'';
-    b.onclick=()=>{S.native=code;LS.set('native',code);buildNativeList();refreshGlosses();S.book&&useDictFor(S.book)};   // old glosses go at once
+    b.onclick=()=>{S.native=code;saveSetting('native',code);buildNativeList();refreshGlosses();S.book&&useDictFor(S.book)};   // old glosses go at once
     box.appendChild(b);
   }
 }
@@ -934,6 +1180,7 @@ function show(scroll=true){
   const readerHadFocus=page.contains(document.activeElement);
   if(S.mode!=='rsvp'&&(S.i<S.pageA||S.i>=S.pageB))renderPage(S.i);
   if(S.playing&&S.i>S.shown&&S.i-S.shown<50){const moved=S.i-S.shown;S.readNow=(S.readNow||0)+moved;session&&(session.words+=moved)}   // only words read while it runs, not jumps
+  if(S.i!==S.shown&&S.shown>=0)S.posAt=Math.max(Date.now(),(S.posAt||0)+1);
   S.shown=S.i;
   if(S.mode==='rsvp')drawRsvp();else{highlight(S.i,scroll);if(readerHadFocus)S.cells[S.i-S.pageA]?.focus({preventScroll:true})}updateHeader();updateStar();saveSoon()}
 
@@ -982,7 +1229,7 @@ function play(){
 function pause(){
   S.playing=false; clearTimeout(S.timer); S.timer=null; Awake.pause();
   stopSpeech();
-  $('#play').textContent=T('resume'); save(); sessionEnd();
+  $('#play').textContent=T('resume'); const done=save(); sessionEnd(); return done;
 }
 const toggle=()=>S.playing?pause():play();
 
@@ -1040,7 +1287,7 @@ function buildVoiceList(){
     const b=document.createElement('button');
     b.textContent=v.name+(/enhanced|premium|neural/i.test(v.name)?'  ★':'');
     b.className=(S.voice&&v.name===S.voice.name)?'on':'';
-    b.onclick=()=>{S.voiceName=v.name;LS.set('voiceName',v.name);S.voice=v;buildVoiceList();
+    b.onclick=()=>{S.voiceName=v.name;saveSetting('voiceName',v.name);S.voice=v;buildVoiceList();
                    speakText('Guten Tag. So klingt diese Stimme.')};
     box.appendChild(b);
   });
@@ -1071,7 +1318,7 @@ function speakFrom(i){
   const a=i, b=sentEnd(a), words=S.book.words.slice(a,b), text=words.join(' ');
   S.i=a; show();
   if(!voicesFor(srcLang()).length){          // no voice on this device: fall back to the silent pacer
-    toast(VOICE_HINT()); S.tts=false; LS.set('tts',false); $('#t-tts').classList.remove('on');
+    toast(VOICE_HINT()); S.tts=false; saveSetting('tts',false); $('#t-tts').classList.remove('on');
     S.timer=setTimeout(step,delay(S.i)); return;
   }
   S.speaking=true;
@@ -1116,21 +1363,59 @@ function openWord(i){
   if(g)remember(strip(word),l,g,i);
   openSheet('#s-word');
 }
-function markLearned(){
+function applyLearnedView(){$('#n-learned').textContent=S.learned.size;refreshGlosses();S.mode==='rsvp'&&drawRsvp()}
+async function setLearned(lemma,flag,closeAfter,id=lk(lemma)){
+  const had=S.learned.has(id);
+  if(flag===had){if(closeAfter)closeSheets();return true}
+  const res=await updateList('learned',x=>x,flag?[id]:[],flag?[]:[id]);
+  if(!res.ok){
+    notSaved('what_words',()=>setLearned(lemma,flag,false,id),'learned:'+id);return false;
+  }
+  S.learned=new Set(res.merged);applyLearnedView();if(closeAfter)closeSheets();return true;
+}
+async function markLearned(){
   if(!sheetWord||!hasPair())return;
-  const l=sheetWord.lemma;
-  if(isLearned(l))S.learned.delete(lk(l)); else S.learned.add(lk(l));
-  LS.set('learned',[...S.learned]); $('#n-learned').textContent=S.learned.size;
-  refreshGlosses(); closeSheets();
+  await setLearned(sheetWord.lemma,!isLearned(sheetWord.lemma),true);
 }
 
 //////////////////// vocabulary ////////////////////
-function remember(word,lemma,gloss,i){
+const vid=v=>v[5]||(S.bundled?S.bundled.src+':'+v[1]+'>'+S.bundled.tgt:'');
+async function remember(word,lemma,gloss,i){
+  if(!gloss)return false;
   const id=lk(lemma)+'>'+S.native;   // German 'in' and English 'in' are different cards; so is the same word in another language
-  if(!gloss||S.vocab.some(v=>(v[5]||S.bundled.src+':'+v[1]+'>'+S.bundled.tgt)===id))return;   // entries from before 1.0.6 have no id: the bundled pair
-  S.vocab.push([word,lemma,gloss,S.book.words.slice(sentStart(i),sentEnd(i)).join(' '),S.book.title,id]);
-  if(S.vocab.length>5000)S.vocab.shift();
-  LS.set('vocab',S.vocab);
+  if(S.vocab.some(v=>vid(v)===id))return true;
+  const card=[word,lemma,gloss,S.book.words.slice(sentStart(i),sentEnd(i)).join(' '),S.book.title,id,S.book.id];
+  return storeCard(card);
+}
+async function storeCard(card){
+  const id=card[5];
+  const res=await withStateLock(()=>{
+    const stored=LS.get('vocab',[]);
+    if(stored.some(v=>vid(v)===id))return {ok:true,merged:stored};
+    if(stored.length>=5000)return {ok:false,full:true,merged:stored};
+    return changeList('vocab',vid,[card]);
+  });
+  if(res.full){S.vocab=res.merged;showNotice(T('vocab_full'),[{label:T('export'),fn:exportAnki}]);return false}
+  if(!res.ok){notSaved('what_words',()=>storeCard(card),'vocab:'+id);return false}
+  S.vocab=res.merged;return true;
+}
+async function deleteVocabCard(id){
+  const res=await updateList('vocab',vid,[],[id]);
+  if(!res.ok){notSaved('what_words',()=>deleteVocabCard(id),'vocab:'+id);return false}
+  S.vocab=res.merged;buildWordsSheet();return true;
+}
+function buildWordsSheet(){
+  const box=$('#words-list');if(!box)return;box.replaceChildren();
+  if(!S.vocab.length){box.textContent=T('no_saved_words');box.style.color='var(--dim)';box.style.fontSize='13px';return}
+  box.style.color='';box.style.fontSize='';
+  for(const v of S.vocab){
+    const row=document.createElement('div');row.className='row';
+    const label=document.createElement('label');label.textContent=v[0];
+    const info=document.createElement('small');info.textContent=[v[2],v[4]].filter(Boolean).join(' · ');label.appendChild(info);
+    const rm=document.createElement('button');rm.className='btn icon';rm.textContent='✕';rm.setAttribute('aria-label',T('delete_word'));
+    rm.onclick=()=>{rm.disabled=true;deleteVocabCard(vid(v)).then(ok=>{if(!ok)rm.disabled=false})};
+    row.append(label,rm);box.appendChild(row);
+  }
 }
 function exportAnki(){
   if(!S.vocab.length)return toast(T('nothing_to_export'));
@@ -1139,21 +1424,33 @@ function exportAnki(){
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([head+body],{type:'text/tab-separated-values'}));
   a.download='speedready-vocabulary.tsv';a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
   toast(T('exported'));
 }
 
 //////////////////// bookmarks ////////////////////
-const marksKey=()=>'marks:'+(S.book?.id||'starter');
-function loadMarks(){S.bookmarks=LS.get(marksKey(),[]).filter(i=>Number.isInteger(i)&&i>=0&&i<S.book.words.length)}
 function atBookmark(){return S.bookmarks.some(m=>Math.abs(m-S.i)<5)}
-function toggleBookmark(){
+const validMarks=(marks,book)=>marks.filter(i=>Number.isInteger(i)&&i>=0&&i<book.words.length).sort((a,b)=>a-b);
+function setBookmarkAt(pos,adding,report=true,book=S.book){
+  return changeBook(book,'marks:'+book.id+':'+pos,()=>{
+    const res=changeList('marks:'+book.id,String,adding?[pos]:[],adding?[]:[String(pos)]);
+    if(!res.ok)return ['what_bookmarks'];
+    if(book.id===S.book?.id){
+      S.bookmarks=validMarks(res.merged,book);buildMarks();updateStar();
+      if(report)toast(adding?T('add_bookmark'):T('remove_bookmark'));
+    }
+    return [];
+  });
+}
+async function toggleBookmark(){
+  if(!S.book)return false;
   const hit=S.bookmarks.find(m=>Math.abs(m-S.i)<5);
-  if(hit!==undefined)S.bookmarks=S.bookmarks.filter(m=>m!==hit);
-  else{S.bookmarks.push(S.i);S.bookmarks.sort((a,b)=>a-b)}
-  if(!S.book.temporary)LS.set(marksKey(),S.bookmarks);
-  buildMarks();updateStar();
-  toast(hit!==undefined?T('remove_bookmark'):T('add_bookmark'));
+  if(S.book.temporary){
+    if(hit!==undefined)S.bookmarks=S.bookmarks.filter(m=>m!==hit);
+    else{S.bookmarks.push(S.i);S.bookmarks.sort((a,b)=>a-b)}
+    buildMarks();updateStar();toast(hit!==undefined?T('remove_bookmark'):T('add_bookmark'));return true;
+  }
+  return setBookmarkAt(hit!==undefined?hit:S.i,hit===undefined);
 }
 function updateStar(){$('#b-mark').textContent=atBookmark()?'★':'☆'}
 function buildMarks(){
@@ -1201,8 +1498,8 @@ document.querySelectorAll('.sw').forEach(b=>{
   const label=b.closest('.row').querySelector('label');label.id=b.id+'-label';b.setAttribute('aria-labelledby',label.id);label.htmlFor=b.id;
 });
 addEventListener('keydown',e=>{
-  const sheet=document.querySelector('.sheet.on');if(!sheet)return;
-  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();closeSheets();return}
+  const notice=document.querySelector('#notice.on'),sheet=notice||document.querySelector('.sheet.on');if(!sheet)return;
+  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(notice)clearNotice();else closeSheets();return}
   if(e.key!=='Tab')return;
   const controls=[...sheet.querySelectorAll('button,input,select,a[href],summary,[tabindex="0"]')].filter(el=>!el.disabled&&el.getClientRects().length);
   const index=controls.indexOf(document.activeElement),next=e.shiftKey?index-1:index+1;
@@ -1210,31 +1507,93 @@ addEventListener('keydown',e=>{
 },true);
 
 //////////////////// persistence ////////////////////
-let saveTimer=null;
-const bookKey=()=>'pos:'+(S.book?.id||'starter');
-const prefsKey=()=>'prefs:'+(S.book?.id||'starter');
-function saveBookPrefs(){if(S.book&&!S.book.temporary)LS.set(prefsKey(),{wpm:S.wpm,mode:S.mode,gloss:S.gloss,tts:S.tts})}
-function save(){if(S.book&&!S.book.temporary){LS.set(bookKey(),S.i);saveBookPrefs()}countRead()}
+let saveTimer=null,daysBusy=null;
+const prefsFields=['wpm','mode','gloss','tts'];
+function readingSnapshot(){
+  return {book:S.book,i:S.i,posAt:S.posAt,prefs:S.prefs,values:Object.fromEntries(prefsFields.map(f=>[f,S[f]]))};
+}
+// Every write that belongs to a book goes through here. `write` returns the names of what storage refused.
+async function changeBook(book,key,write){
+  if(!book||book.temporary)return true;
+  const failed=await withStateLock(async()=>{
+    const there=await stillStored(book);
+    return there===false?[]:there&&moveOldPlaces(book)?write():['what_position','what_bookmarks'];
+  });
+  if(failed.length)notSaved(failed,()=>changeBook(book,key,write),key);else nowSaved(key);
+  return !failed.length;
+}
+function writePosition({book,i,posAt}){
+  const k='pos:'+book.id;
+  if(posAt<=LS.get(k+':at',0))return true;   // not moved since it was opened, or another tab has a newer place
+  return LS.set(k,i)&&LS.set(k+':at',posAt);
+}
+function writePrefs({book,prefs,values}){   // only what this tab changed, on top of what other tabs saved
+  const changed=Object.fromEntries(prefsFields.filter(f=>prefs[f]!==values[f]).map(f=>[f,values[f]]));
+  if(!Object.keys(changed).length)return true;
+  if(!LS.set('prefs:'+book.id,{...LS.get('prefs:'+book.id,{}),...changed}))return false;
+  Object.assign(prefs,changed);return true;
+}
+async function save(state=readingSnapshot()){
+  if(S.wiping)return false;
+  const ok=await changeBook(state.book,'save:'+state.book?.id,()=>[
+    ...writePosition(state)?[]:['what_position'],...writePrefs(state)?[]:['what_settings']]);
+  return await flushDays()&&ok;
+}
 // Reading habit: LS 'days' = {YYYY-MM-DD: words read}, a day counts toward the streak once it reaches the goal
 const dayKey=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const goal=()=>LS.get('goal',1000);
-function streak(){
-  const d=LS.get('days',{}),day=new Date();let n=0;
-  if((d[dayKey(day)]||0)<goal())day.setDate(day.getDate()-1);   // today still open: the streak runs through yesterday
-  while((d[dayKey(day)]||0)>=goal()){n++;day.setDate(day.getDate()-1)}
+function streakFrom(d){
+  const day=new Date(),target=goal();let n=0;
+  if((d[dayKey(day)]||0)<target)day.setDate(day.getDate()-1);   // today still open: the streak runs through yesterday
+  while((d[dayKey(day)]||0)>=target){n++;day.setDate(day.getDate()-1)}
   return n;
 }
-function countRead(){
-  if(S.readNow){
-    const d=LS.get('days',{}),k=dayKey(),before=d[k]||0;d[k]=before+S.readNow;S.readNow=0;LS.set('days',d);
-    if(before<goal()&&d[k]>=goal())toast(T('goal_done').replace('{n}',streak()));
-  }
+const streak=()=>streakFrom(LS.get('days',{}));
+function updateDayCounters(d=LS.get('days',{})){
   const fmt=n=>n.toLocaleString(S.ui);
-  $('#n-today').textContent=fmt(LS.get('days',{})[dayKey()]||0)+' / '+fmt(goal());
-  $('#n-streak').textContent=fmt(streak());
+  if($('#n-today'))$('#n-today').textContent=fmt(d[dayKey()]||0)+' / '+fmt(goal());
+  if($('#n-streak'))$('#n-streak').textContent=fmt(streakFrom(d));
+}
+async function flushDays(){
+  if(S.wiping)return false;
+  if(!S.readNow){updateDayCounters();return true}
+  if(daysBusy)return daysBusy;
+  const run=(async()=>{
+    while(true){
+      const res=await withStateLock(()=>{
+        const delta=S.readNow;if(!delta)return {ok:true,d:{},delta:0};
+        S.readNow=0;
+        const d=LS.get('days',{}),k=dayKey(),before=d[k]||0;d[k]=before+delta;
+        const ok=LS.set('days',d);
+        if(!ok)S.readNow+=delta;
+        return {ok,d,before,k,delta};
+      });
+      if(!res.ok){notSaved('what_days',()=>flushDays());updateDayCounters();return false}
+      if(res.delta){
+        updateDayCounters(res.d);
+        if(res.before<goal()&&res.d[res.k]>=goal())toast(T('goal_done').replace('{n}',streakFrom(res.d)));
+      }
+      if(!S.readNow)break;
+    }
+    updateDayCounters();nowSaved('what_days');return true;
+  })();
+  daysBusy=run;
+  run.then(()=>{if(daysBusy===run)daysBusy=null},()=>{if(daysBusy===run)daysBusy=null});
+  return run;
+}
+function countRead(){updateDayCounters();return flushDays()}
+function saveSync(){   // closing the page cannot wait for a lock: only the place, newest wins, and never the move of old places
+  if(S.wiping)return;
+  const state=readingSnapshot(),book=state.book;
+  if(book&&!book.temporary&&(listed(book.id)||book.unlisted)){if(placesMoved(book))writePosition(state);writePrefs(state)}
+  if(S.readNow){
+    const delta=S.readNow,d=LS.get('days',{}),k=dayKey(),before=d[k]||0;S.readNow=0;
+    if(LS.set('days',Object.assign(d,{[k]:before+delta})))updateDayCounters();
+    else S.readNow+=delta;
+  }
 }
 function saveSoon(){clearTimeout(saveTimer);saveTimer=setTimeout(save,700)}
-addEventListener('pagehide',()=>{save();sessionEnd()}); addEventListener('blur',save);   // closing the tab still closes the session (the wake lock releases on pagehide itself)
+addEventListener('pagehide',()=>{saveSync();sessionEnd()}); addEventListener('blur',()=>save());   // closing the tab still closes the session (the wake lock releases on pagehide itself)
 document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();save()}});
 
 //////////////////// usage analytics ////////////////////
@@ -1253,33 +1612,49 @@ function sessionEnd(){
 }
 
 //////////////////// loading books ////////////////////
+// Places saved before cleanup count the raw words. Reading converts them in memory. Opening the book moves them, and
+// 'clean:' decides which copy counts: absent = raw keys, [place, bookmarks] = this copy, true = the keys are moved.
+function storedPlaces(book){
+  const moved=LS.get('clean:'+book.id,false);
+  if(Array.isArray(moved))return {pos:moved[0],marks:moved[1]};
+  const pos=LS.get('pos:'+book.id,null),marks=LS.get('marks:'+book.id,[]);
+  if(moved||!book.old2new)return {pos,marks};
+  const at=i=>TextClean.remap(book.old2new,book.words.length,i);
+  return {pos:pos===null?null:at(pos),marks:[...new Set(marks.map(at))]};
+}
+function placesMoved(book){const moved=LS.get('clean:'+book.id,false);return moved===true||!moved&&!book.old2new}
+function moveOldPlaces(book){   // under the lock
+  const id=book.id;if(placesMoved(book))return true;
+  const {pos,marks}=storedPlaces(book);
+  if(['clean:','pos:','marks:'].some(k=>LS.unreadable.has(k+id)))return false;
+  return LS.set('clean:'+id,[pos,marks])&&(pos===null||LS.set('pos:'+id,pos))&&LS.set('marks:'+id,marks)&&LS.set('clean:'+id,true);
+}
 async function loadBook(book,startAt){
   if(!book?.words?.length)throw new Error(T('no_text_file'));
-  pause();
+  await pause();
   const samePage=book.temporary&&book===S.book;
   if(S.book?.temporary&&!samePage)$('#sr-save')?.remove();
   S.book=book;
+  changeBook(book,'open:'+book.id,()=>[]);   // not awaited: moves old places, and notices a book removed since it was read
   page.lang=book.lang||'und';page.dir=book.lang?(Reading.rtl(book.lang)?'rtl':'ltr'):'auto';
   page.classList.toggle('cjk',/^(zh|ja|th|lo|km|my)$/.test(book.lang));
   $('#rsvp').dir=page.dir;
-  if(!book.temporary&&book.old2new&&!LS.get('clean:'+book.id,false)){   // positions saved before cleanup index the raw words: move them once
-    const pos=LS.get(bookKey(),null),n=book.words.length,m=TextClean.remap.bind(null,book.old2new,n);
-    if(pos!==null)LS.set(bookKey(),m(pos));
-    LS.set(marksKey(),LS.get(marksKey(),[]).map(m));LS.set('clean:'+book.id,true);
-  }
-  const position=startAt??(book.temporary?0:LS.get(bookKey(),book.old2new?TextClean.start(book.chapters,book.words.length):0));
+  const kept=book.temporary?null:storedPlaces(book);
+  const position=startAt??kept?.pos??(kept&&book.old2new?TextClean.start(book.chapters,book.words.length):0);
   S.i=Math.max(0,Math.min(Number.isFinite(position)?Math.trunc(position):0,book.words.length-1));
+  S.shown=S.i;
+  const keptAt=kept?LS.get('pos:'+book.id+':at',0):0;S.posAt=startAt!=null?Math.max(Date.now(),keptAt+1):keptAt;
   computeGenders();useDictFor(book);
-  const pr=book.temporary?null:LS.get(prefsKey(),null); // each book keeps its own pace and mode
+  const pr=book.temporary?null:LS.get('prefs:'+book.id,null); // each book keeps its own pace and mode
+  S.prefs={...pr};
   if(pr){S.wpm=pr.wpm??S.wpm;S.gloss=pr.gloss??S.gloss;S.tts=pr.tts??S.tts;
          $('#wpm').textContent=S.wpm;$('#t-gloss').classList.toggle('on',S.gloss);
          document.body.classList.toggle('plain',!S.gloss);$('#t-tts').classList.toggle('on',S.tts);
          $('#voice-box').classList.toggle('hidden',!S.tts);}
   syncSwitches();
-  if(!book.temporary)loadMarks();
-  else if(!samePage)S.bookmarks=[];
+  if(kept)S.bookmarks=validMarks(kept.marks,book);else if(!samePage)S.bookmarks=[];
   renderPage(S.i); setMode(samePage?S.mode:pr?.mode||'pacer'); buildChapters(); buildMarks(); buildLibrary();
-  if(!book.temporary)LS.set('lastBook',book.id);
+  if(!book.temporary&&!LS.set('lastBook',book.id))notSaved('what_book',()=>S.book!==book||LS.set('lastBook',book.id),'lastBook');
   Awake.read(true);Awake.activity();   // a book is open: keep awake while reading, until idle timeout
   if(document.querySelector('#s-library.on'))Awake.read(false);   // removing a book while the library sheet is open stays a library view
   requestAnimationFrame(()=>{const c=S.cells[S.i-S.pageA];if(c)c.scrollIntoView({block:'center'})});
@@ -1341,7 +1716,20 @@ async function fetchJSON(url,onProgress){
   for(;;){const{done,value}=await reader.read(); if(done)break; chunks.push(value); got+=value.length; onProgress?.(got/total)}
   return unpack(await new Blob(chunks).arrayBuffer());   // plain JSON, or gzip (the extension ships its dictionary gzipped)
 }
+async function migrateLegacyWords(key,src){
+  const set=key==='learned'?S.learned:S.unknown;
+  const old=[...set].filter(x=>!x.includes(':'));
+  if(!old.length||!src)return true;
+  const mapped=old.map(x=>src+':'+x);
+  const res=await updateList(key,x=>x,mapped,old);
+  if(!res.ok){notSaved('what_words',()=>migrateLegacyWords(key,src),key);return false}
+  if(key==='learned')S.learned=new Set(res.merged);else S.unknown=new Set(res.merged);
+  return true;
+}
 async function boot(){
+  if(S.booting)return false;
+  S.booting=true;
+  $('#splash-retry').classList.add('hidden');$('#splash-msg').textContent=T('loading');$('#pct').textContent='0%';
   if(!S.ui){const dev=(navigator.language||'en').slice(0,2).toLowerCase();S.ui=UI[dev]?dev:'en'}  // follow the device, changeable in settings
   applyLang();
   PostHog.track('app_opened');
@@ -1351,31 +1739,42 @@ async function boot(){
   $('#t-tts').classList.toggle('on',S.tts); $('#n-learned').textContent=S.learned.size; $('#n-unknown').textContent=S.unknown.size;
   setRate(S.rate); $('#voice-box').classList.toggle('hidden',!S.tts);
   $('#goal').replaceChildren(...[500,1000,2500,5000].map(n=>new Option(n.toLocaleString(S.ui),n)));
-  $('#goal').value=goal(); $('#goal').onchange=e=>{LS.set('goal',+e.target.value);countRead()};
+  $('#goal').value=goal(); $('#goal').onchange=e=>{saveSetting('goal',+e.target.value);countRead()};
   countRead();
   document.body.classList.toggle('plain',!S.gloss);
   try{
+    if(hasWipe())await withStateLock(finishWipe);
     S.bundle=await fetchJSON('bundle.json');
     S.dict=S.bundled=await fetchJSON(S.bundle.dict,p=>$('#pct').textContent=Math.round(p*100)+'%').catch(()=>({src:'',tgt:'',o:{},f:{},g:{}}));
-    for(const[set,key]of[[S.learned,'learned'],[S.unknown,'unknown']]){   // words saved before 1.0.6 were all learned in the bundled language
-      const old=[...set].filter(x=>!x.includes(':'));if(!old.length||!S.bundled.src)continue;
-      old.forEach(x=>{set.delete(x);set.add(S.bundled.src+':'+x)});LS.set(key,[...set]);
-    }
+    await migrateLegacyWords('learned',S.bundled?.src);   // words saved before 1.0.6 were all learned in the bundled language
+    await migrateLegacyWords('unknown',S.bundled?.src);
+    $('#n-learned').textContent=S.learned.size;$('#n-unknown').textContent=S.unknown.size;
     if(!S.native||!S.bundle.languages[S.native])S.native=S.bundle.languages[S.ui]?S.ui:(S.bundled.tgt||'en');   // first run: the interface language
     await loadReadingLanguages();
     buildNativeList();
     $('#splash-msg').textContent=T('opening');
+    await rebuildLibrary();
     const last=LS.get('lastBook','starter');   // your own book, where you left it
-    await loadBook(last&&last!=='starter'&&await libraryBook(last)||await starterBook());
+    let resumed=null,unread=false;
+    if(last!=='starter')try{resumed=await libraryBook(last);if(resumed)await loadBook(resumed)}catch{resumed=null;unread=true}
+    if(!resumed){await loadBook(await starterBook());if(unread)LS.set('lastBook',last)}   // the app always starts
     pickVoice();
     $('#splash').classList.add('hidden');
+    SR_READY=true;
+    showDamaged();
     syncSwitches();
     openShared();
   }catch(e){
-    $('#splash-msg').textContent=T('cannot_open')+e.message;
+    console.error(e);
+    S.booting=false;
+    $('#splash-msg').textContent=T('start_failed');
     $('#pct').textContent='';
+    $('#splash-retry').classList.remove('hidden');
+    return false;
   }
+  S.booting=false;return true;
 }
+$('#splash-retry').onclick=()=>boot();
 function applyTheme(){document.documentElement.dataset.theme=S.dark?'dark':'light';
   $('meta[name=theme-color]').setAttribute('content',S.dark?'#101012':'#faf9f7');
   window.AndroidShell&&AndroidShell.theme(S.dark?'#101012':'#faf9f7')}
@@ -1386,17 +1785,22 @@ $('#play').onclick=()=>{warmUpSpeech();toggle()};
 $('#b-back').onclick=()=>{const was=S.playing;pause();S.i=sentStart(Math.max(0,S.i-1));show();if(was)play()};
 $('#faster').onclick=()=>setWpm(S.wpm+wpmStep(true)); $('#slower').onclick=()=>setWpm(S.wpm-wpmStep(false));
 const wpmStep=up=>(up?S.wpm>=300:S.wpm>300)?50:10;   // learners fine-tune slow speeds, speed readers jump in 50s up to 1500
-function setWpm(v){S.wpm=Math.max(40,Math.min(1500,v));$('#wpm').textContent=S.wpm;LS.set('wpm',S.wpm);updateHeader();saveBookPrefs()}
+function saveSetting(k,v){
+  if(!LS.set(k,v))notSaved('what_settings',()=>LS.set(k,v),k);else nowSaved(k);
+}
+function setWpm(v){S.wpm=Math.max(40,Math.min(1500,v));$('#wpm').textContent=S.wpm;saveSetting('wpm',S.wpm);updateHeader();save()}
 let holdTimer=null,held=false;
 page.addEventListener('pointerdown',e=>{
   const c=e.target.closest('.c');if(!c)return;
   held=false;clearTimeout(holdTimer);
-  holdTimer=setTimeout(()=>{
+  holdTimer=setTimeout(async()=>{
     held=true;const w=S.book.words[+c.dataset.i];
     if(!hasPair())return toast(noMarks());
-    setUnknown(w,!isUnknown(w));
-    toast(isUnknown(w)?T('marked_unknown'):T('known_again'));
-    navigator.vibrate?.(12);
+    const want=!isUnknown(w);
+    if(await setUnknown(w,want)){
+      toast(isUnknown(w)?T('marked_unknown'):T('known_again'));
+      navigator.vibrate?.(12);
+    }
   },500);
 });
 addEventListener('blur',()=>{clearTimeout(holdTimer);held=false});
@@ -1409,8 +1813,7 @@ page.addEventListener('click',e=>{
   const g=e.target.closest('.g'), c=e.target.closest('.c'); if(!c)return;
   const i=+c.dataset.i;
   if(g&&g.textContent&&hasPair()){                       // tapping the translation = "I know this word"
-    const[,l]=glossOf(S.book.words[i]); S.learned.add(lk(l)); LS.set('learned',[...S.learned]);
-    $('#n-learned').textContent=S.learned.size; refreshGlosses(); return;
+    const[,l]=glossOf(S.book.words[i]); setLearned(l,true); return;
   }
   openWord(i);
 });
@@ -1419,41 +1822,55 @@ $('#w-learned').onclick=markLearned;
 document.querySelectorAll('.sw').forEach(b=>new MutationObserver(syncSwitches).observe(b,{attributes:true,attributeFilter:['class']}));
 $('#w-speak').onclick=()=>{warmUpSpeech();sheetWord&&speakText(sheetWord.word)};
 $('#w-web').onclick=()=>sheetWord&&open('https://'+(S.book?.lang||'en')+'.wiktionary.org/wiki/'+encodeURIComponent(sheetWord.lemma||sheetWord.word),'_blank');
-$('#w-unknown').onclick=()=>{
+$('#w-unknown').onclick=async()=>{
   if(!sheetWord||!hasPair())return;
-  setUnknown(sheetWord.word,!S.unknown.has(lk(sheetWord.lemma)));
-  toast(S.unknown.has(lk(sheetWord.lemma))?T('marked_unknown'):T('known_again'));
-  closeSheets();
+  const want=!S.unknown.has(lk(sheetWord.lemma));
+  if(await setUnknown(sheetWord.word,want)){
+    toast(isUnknown(sheetWord.word)?T('marked_unknown'):T('known_again'));
+    closeSheets();
+  }
 };
 $('#b-mark').onclick=toggleBookmark;
 $('#b-export').onclick=exportAnki;
-$('#t-mode').onclick=()=>{setMode(S.mode==='pacer'?'rsvp':'pacer');saveBookPrefs()};
+$('#b-words-export').onclick=exportAnki;
+$('#b-words').onclick=()=>{buildWordsSheet();openSheet('#s-words')};
+$('#t-mode').onclick=()=>{setMode(S.mode==='pacer'?'rsvp':'pacer');save()};
 $('#b-library').onclick=()=>{buildMarks();openSheet('#s-library')};
 $('#b-settings').onclick=()=>openSheet('#s-settings');
-$('#t-gloss').onclick=e=>{S.gloss=!S.gloss;LS.set('gloss',S.gloss);e.target.classList.toggle('on',S.gloss);
-  document.body.classList.toggle('plain',!S.gloss);refreshGlosses();S.mode==='rsvp'&&drawRsvp();saveBookPrefs()};
+$('#t-gloss').onclick=e=>{S.gloss=!S.gloss;saveSetting('gloss',S.gloss);e.target.classList.toggle('on',S.gloss);
+  document.body.classList.toggle('plain',!S.gloss);refreshGlosses();S.mode==='rsvp'&&drawRsvp();save()};
 $('#t-analytics').onclick=e=>{   // last event before the switch goes off, then nothing at all
   const off=e.target.classList.contains('on');e.target.classList.toggle('on',!off);
   if(off)PostHog.optOut();
-  PostHog.setOptOut(off);
+  if(!PostHog.setOptOut(off))notSaved('what_analytics',()=>PostHog.optedOut()!==off||PostHog.setOptOut(off));
 };
-$('#t-gender').onclick=e=>{S.genderOn=!S.genderOn;LS.set('gender',S.genderOn);e.target.classList.toggle('on',S.genderOn);
+$('#t-gender').onclick=e=>{S.genderOn=!S.genderOn;saveSetting('gender',S.genderOn);e.target.classList.toggle('on',S.genderOn);
   if(S.book){renderPage(S.i);show(false)}};
-$('#t-dark').onclick=e=>{S.dark=!S.dark;LS.set('dark',S.dark);e.target.classList.toggle('on',S.dark);applyTheme()};
+$('#t-dark').onclick=e=>{S.dark=!S.dark;saveSetting('dark',S.dark);e.target.classList.toggle('on',S.dark);applyTheme()};
 $('#t-tts').onclick=e=>{
   warmUpSpeech();                                  // must happen inside the tap for iOS to allow speech later
   if(!S.tts&&!voicesFor(srcLang()).length){toast(VOICE_HINT());return}
-  S.tts=!S.tts;LS.set('tts',S.tts);e.target.classList.toggle('on',S.tts);
+  S.tts=!S.tts;saveSetting('tts',S.tts);e.target.classList.toggle('on',S.tts);
   $('#voice-box').classList.toggle('hidden',!S.tts);
   if(S.playing){pause();play()}
 };
-function setRate(v){S.rate=Math.max(.5,Math.min(1.6,Math.round(v*10)/10));LS.set('rate',S.rate);$('#rate-val').textContent=S.rate.toFixed(1)+'×'}
+function setRate(v){S.rate=Math.max(.5,Math.min(1.6,Math.round(v*10)/10));saveSetting('rate',S.rate);$('#rate-val').textContent=S.rate.toFixed(1)+'×'}
 $('#rate-up').onclick=()=>{setRate(S.rate+.1);warmUpSpeech();speakText(S.book?.words.slice(S.i,S.i+12).join(' ')||T('start'))};
 $('#rate-down').onclick=()=>{setRate(S.rate-.1);warmUpSpeech();speakText(S.book?.words.slice(S.i,S.i+12).join(' ')||T('start'))};
-$('#size-up').onclick=()=>{S.size=Math.min(30,S.size+1);LS.set('size',S.size);applySize()};
-$('#size-down').onclick=()=>{S.size=Math.max(13,S.size-1);LS.set('size',S.size);applySize()};
-$('#b-forget').onclick=()=>{if(confirm(T('forget_confirm'))){
-  S.learned.clear();LS.set('learned',[]);$('#n-learned').textContent=0;refreshGlosses();S.mode==='rsvp'&&drawRsvp()}};
+$('#size-up').onclick=()=>{S.size=Math.min(30,S.size+1);saveSetting('size',S.size);applySize()};
+$('#size-down').onclick=()=>{S.size=Math.max(13,S.size-1);saveSetting('size',S.size);applySize()};
+async function forgetLearned(ids){
+  const res=await updateList('learned',x=>x,[],ids);
+  if(!res.ok){notSaved('what_words',()=>forgetLearned(ids),'forget');return false}
+  S.learned=new Set(res.merged);applyLearnedView();return true;
+}
+$('#b-forget').onclick=async()=>{if(confirm(T('forget_confirm')))await forgetLearned([...S.learned])};
+$('#b-delete-all').onclick=()=>{$('#da-export').disabled=!S.vocab.length;openSheet('#s-delete-all')};
+$('#da-cancel').onclick=closeSheets;
+$('#da-export').onclick=exportAnki;
+$('#da-confirm').onclick=deleteEverything;
+$('#b-results-close').onclick=closeSheets;
+$('#rm-cancel').onclick=closeSheets;
 $('#b-add-books').onclick=()=>$('#file').click();
 $('#file').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)await addBooks(fs)};
 $('#folder').onchange=e=>{const fs=[...e.target.files].filter(isBookFile);e.target.value='';booksFound(fs.map(f=>({name:f.name,size:f.size,file:f})))};
@@ -1461,7 +1878,8 @@ $('#book-lang').onchange=async e=>{   // detection guessed wrong, or found nothi
   const code=Reading.langCode(e.target.value);
   if(e.target.value.trim()&&!code){e.target.value=S.book.lang;return toast(T('language_code'))}
   S.book.lang=code;delete S.book.genders;
-  if(!S.book.temporary&&S.book.id!=='starter')await saveBook(S.book).catch(()=>toast(T('storage_notice')));
+  const edited=S.book;
+  if(!edited.temporary&&edited.id!=='starter'&&!await saveLanguage(edited))notSaved('what_book',()=>saveLanguage(edited),'lang:'+edited.id);
   await loadBook(S.book,S.i);
 };
 $('#b-scan').onclick=()=>window.AndroidShell?AndroidShell.scanFolder():window.webkit?.messageHandlers?.scanFolder?webkit.messageHandlers.scanFolder.postMessage(''):$('#folder').click();
@@ -1504,7 +1922,7 @@ async function searchCatalog(){
   finally{setCatalogBusy(false)}
 }
 function renderCatalogPage(){
-  const owned=new Set(lib().map(b=>b.id));
+  const owned=new Set(lib().map(b=>baseId(b.id)));
   for(const b of catalogMatches.slice(catalogOffset,catalogOffset+24)){
     const row=document.createElement('div');row.className='book';
     const info=document.createElement('div'),title=document.createElement('a'),meta=document.createElement('small');
@@ -1528,8 +1946,8 @@ async function downloadBook({id,url,title,lang}){
   setCatalogBusy(true);$('#catalog-status').textContent=T('downloading');
   try{
     const key=id?'gutenberg:'+id:'url:'+url;
-    let book=await libraryBook(key);
-    if(!book){
+    const had=lib().find(b=>baseId(b.id)===key);let book=had&&await libraryBook(had.id);
+    if(!book?.words?.length){
       const r=await fetch(downloadEndpoint(id?{id}:{url}),{signal:AbortSignal.timeout(60000)});
       if(!r.ok)throw new Error('Download failed');
       const data=await r.blob();
@@ -1540,7 +1958,7 @@ async function downloadBook({id,url,title,lang}){
       if(!book.words.length)throw new Error('Empty book');
       book.id=key;book.source=url||'https://www.gutenberg.org/ebooks/'+id;
       if(!book.lang&&lang)book.lang=Reading.langCode(lang);
-      await saveBook(book); // success means this book really is available offline
+      book=await saveBook(book); // success means this book really is available offline
       PostHog.track('book_imported',{format:ext,source:id?'gutenberg':'url'});   // the format, never the title
     }
     pause();await loadBook(book);closeSheets();$('#catalog-status').textContent='';
@@ -1558,17 +1976,111 @@ $('#url-form').onsubmit=e=>{
 };
 
 //////////////////// library ////////////////////
-// Imported books are parsed once and kept in IndexedDB ('book:'+id): the file pickers give no lasting handle to the
-// file, and parsing a big epub again on every launch would be slow. LS 'library' is the list, newest first.
+// THE RULE. The text in IndexedDB ('book:'+id) is the book: it exists exactly as long as that record does. Only the
+// reader deletes it, with removeBook or deleteEverything. An id means one text for ever: new ids end in the hash of the
+// text, so a late retry or an old tab can never reach a different book. Everything else
+// follows from it: LS 'library' (newest first) is an index that rebuildLibrary restores from the texts, and pos:, marks:,
+// prefs: and clean: belong to the id. Removal goes text, keys, list entry: until the last step the book stays listed,
+// so an interrupted removal can be finished with the same button and never brings a book back.
 const isBookFile=f=>/\.(epub|pdf|txt)$/i.test(f.name);
 const lib=()=>LS.get('library',[]);
 const starterBook=async()=>Object.assign(await fetchJSON(S.bundle.starter),{id:'starter'});
-const libraryBook=id=>idb('readonly',s=>s.get('book:'+id)).catch(()=>null);
-async function saveBook(book){
-  const fp=book.words.slice(0,40).join(' '),same=lib().find(b=>b.id===book.id);   // same file name and size, different book: keep both
-  if(same&&same.fp!==fp)book.id+=':'+[...fp].reduce((h,c)=>Math.imul(h,31)+c.charCodeAt(0)|0,0).toString(36);
-  await idb('readwrite',s=>s.put(book,'book:'+book.id));
-  if(!LS.set('library',[{id:book.id,title:book.title,lang:book.lang,n:book.words.length,fp:book.words.slice(0,40).join(' ')},...lib().filter(b=>b.id!==book.id)]))throw new Error('Library storage unavailable');
+const libraryBook=id=>idb('readonly',s=>s.get('book:'+id));
+const listed=id=>id==='starter'||lib().some(b=>b.id===id);
+async function stillStored(book){   // true, false, or null: cannot tell now, so nothing is written
+  if(book.id==='starter')return true;
+  const there=await idb('readonly',s=>s.getKey('book:'+book.id)).then(k=>k!==undefined,()=>listed(book.id)||null);
+  book.unlisted=!!there&&!listed(book.id);   // stored, but the list could not take it yet
+  if(there===false)book.temporary=true;      // removed in another tab: nothing about it may be stored
+  return there;
+}
+function listBooks(books){   // under the lock
+  const ids=new Set(books.map(b=>b.id));
+  const ok=LS.set('library',[...books.map(b=>({id:b.id,title:b.title||b.id,lang:b.lang||'',n:b.words.length,fp:b.words.slice(0,40).join(' ')})),
+    ...lib().filter(b=>!ids.has(b.id))]);
+  if(ok)nowSaved('what_library');else notSaved('what_library',rebuildLibrary);
+  return ok;
+}
+async function rebuildLibrary(){   // lists every stored text that the list misses
+  const {found,ok}=await withStateLock(async()=>{
+    const known=new Set(lib().map(b=>b.id)),found=[];let ok=true;
+    try{
+      for(const key of await idb('readonly',s=>s.getAllKeys())){
+        const id=String(key).slice(5);if(!String(key).startsWith('book:')||known.has(id))continue;
+        const book=await libraryBook(id).catch(()=>{ok=false});
+        if(book?.words?.length)found.push({...book,id});
+      }
+    }catch{ok=false}
+    return {found,ok:(!found.length||listBooks(found))&&ok};
+  });
+  if(!ok)notSaved('what_library',rebuildLibrary);
+  else if(found.length){showDamaged();showNotice(T('recovered_books').replace('{n}',found.length));if(S.book)buildLibrary()}
+  return ok;
+}
+async function hashText(text){
+  try{
+    const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  }catch{   // no WebCrypto (old shell): a non-cryptographic fallback, still compared over the whole text
+    let h1=0,h2=0;for(let i=0;i<text.length;i++){const c=text.charCodeAt(i);h1=Math.imul(h1,31)+c|0;h2=Math.imul(h2,131)+c|0}
+    return 'fallback-'+(h1>>>0).toString(36)+(h2>>>0).toString(36);
+  }
+}
+const baseId=id=>id.replace(/:(?:[0-9a-f]{64}|fallback-\w+)(?:-\d+)?$/,'');   // the file, catalog entry or address a book came from
+const sameText=(a,b)=>a?.words?.length===b.words.length&&b.words.every((w,i)=>w===a.words[i]);
+async function saveBook(book){   // returns the stored book: the one already there when the text is the same
+  const {temporary,unlisted,...body}=book,hash=await hashText(book.words.join(' '));
+  return withStateLock(async()=>{
+    if(!writesAllowed())throw new Error('Storage unavailable');
+    // Older versions stored books without the hash. The same text opens that book, but such an id is never given out again.
+    let stored=await libraryBook(book.id);
+    if(!sameText(stored,body))stored=null;
+    for(let n=1;!stored;n++){
+      const id=book.id+':'+hash+(n>1?'-'+n:''),old=await libraryBook(id);
+      if(!old?.words?.length){stored={...body,id};await idb('readwrite',s=>s.put(stored,'book:'+id))}
+      else if(sameText(old,body))stored=old;   // else only the weak hash of an old shell collided
+    }
+    listBooks([stored]);return stored;   // the text is in: a refused list is reported and rebuilt later
+  });
+}
+const saveLanguage=book=>withStateLock(async()=>{
+  const stored=await libraryBook(book.id);if(!stored)return true;   // removed in another tab
+  stored.lang=book.lang;delete stored.genders;
+  await idb('readwrite',s=>s.put(stored,'book:'+book.id));return listBooks([stored]);
+}).catch(()=>false);
+function askRemove(b){
+  $('#rm-text').textContent=T('remove_confirm').replace('{t}',b.title);
+  $('#rm-keep').onclick=()=>removeBook(b,false);
+  $('#rm-words').onclick=()=>removeBook(b,true);
+  openSheet('#s-remove');
+}
+async function removeBook(book,alsoWords){
+  const id=book.id;closeSheets();
+  const result=await withStateLock(async()=>{
+    if(!LS.set('library',LS.get('library',[])))return 'kept';   // storage refuses changes: stop before the text is gone
+    try{await idb('readwrite',s=>s.delete('book:'+id))}catch{return 'kept'}
+    if(S.book?.id===id)S.book.temporary=true;   // no pending save may bring its keys back
+    let ok=true;
+    if(alsoWords){
+      const sameTitle=lib().some(x=>x.id!==id&&x.title===book.title);
+      const res=changeList('vocab',vid,[],LS.get('vocab',[]).filter(v=>v[6]?v[6]===id:v[4]===book.title&&!sameTitle).map(vid));
+      S.vocab=res.merged;ok=res.ok;
+    }
+    const own=['pos:'+id,'pos:'+id+':at','prefs:'+id,'marks:'+id,'clean:'+id];
+    if(LS.get('lastBook','starter')===id)own.push('lastBook');
+    try{
+      const backup=k=>own.some(o=>k.startsWith('sr:backup:'+o)&&/^(-\d+)?$/.test(k.slice(10+o.length)));
+      for(const k of Object.keys(localStorage).filter(backup))localStorage.removeItem(k);
+    }catch{ok=false}
+    for(const k of own)ok=LS.remove(k)&&ok;
+    return ok&&LS.set('library',lib().filter(b=>b.id!==id))?'removed':'listed';
+  });
+  if(result==='kept')showNotice(T('remove_failed').replace('{t}',book.title),[{label:T('try_again'),fn:()=>removeBook(book,alsoWords)}],'remove:'+id);
+  if(result==='listed')notSaved('what_library',async()=>!!await libraryBook(id)||removeBook(book,alsoWords),'remove:'+id);   // imported again since: keep it
+  else nowSaved('remove:'+id);
+  buildLibrary();
+  if(result!=='kept'&&S.book?.id===id)await loadBook(await starterBook());
+  return result!=='kept';
 }
 function buildLibrary(){
   $('#scan-hint').classList.toggle('hidden',!window.AndroidShell);
@@ -1584,18 +2096,12 @@ function buildLibrary(){
     open.textContent=b.title;open.classList.toggle('on',S.book?.id===b.id);
     info.textContent=[b.lang?Reading.languageName(b.lang,S.ui):'',pct===null?'':pct+'%'].filter(Boolean).join(' · ');open.appendChild(info);
     open.onclick=async()=>{closeSheets();pause();
-      const book=b.id==='starter'?await starterBook():await libraryBook(b.id);
-      if(book)loadBook(book);else{LS.set('library',lib().filter(x=>x.id!==b.id));toast(T('cannot_open')+b.title)}};
+      const book=b.id==='starter'?await starterBook():await libraryBook(b.id).catch(()=>null);
+      if(book)await loadBook(book);else{toast(T('cannot_open')+b.title)}};
     row.appendChild(open);
     if(b.id!=='starter'){
       const rm=document.createElement('button');rm.className='rm';rm.textContent='✕';rm.setAttribute('aria-label',T('remove_book'));
-      rm.onclick=async()=>{
-        if(!confirm(T('remove_confirm').replace('{t}',b.title)))return;
-        idb('readwrite',s=>s.delete('book:'+b.id)).catch(()=>{});
-        ['pos:','prefs:','marks:','clean:'].forEach(k=>localStorage.removeItem('sr:'+k+b.id));
-        LS.set('library',lib().filter(x=>x.id!==b.id));
-        if(S.book?.id===b.id)await loadBook(await starterBook());else buildLibrary();
-      };
+      rm.onclick=()=>askRemove(b);
       row.appendChild(rm);
     }
     box.appendChild(row);
@@ -1604,7 +2110,7 @@ function buildLibrary(){
 // The list a folder scan found ([{name,size,uri|file}]): the reader ticks what goes into the library
 window.booksFound=function(list){
   if(!list.length){toast(T('none_found'));return}
-  const have=new Set(lib().map(b=>b.id)),box=$('#found');box.replaceChildren();
+  const have=new Set(lib().map(b=>baseId(b.id))),box=$('#found');box.replaceChildren();
   S.found=list.sort((a,b)=>a.name.localeCompare(b.name));
   const count=()=>{const n=box.querySelectorAll('input:checked:not(:disabled)').length;
     $('#b-add-found').textContent=n===1?T('add_1'):T('add_n').replace('{n}',n);$('#b-add-found').disabled=!n};
@@ -1617,26 +2123,107 @@ window.booksFound=function(list){
   });
   count();openSheet('#s-found');
 };
+let lastImportResults=[];
+function renderImportResults(){
+  const box=$('#import-results');if(!box)return;box.replaceChildren();
+  lastImportResults.forEach((r,idx)=>{
+    const row=document.createElement('div');row.className='row';
+    const label=document.createElement('label');label.textContent=r.name;
+    const small=document.createElement('small');small.textContent=r.status==='added'?T('result_added'):r.status==='unsaved'?T('result_unsaved'):T('result_failed');
+    label.appendChild(small);row.appendChild(label);
+    if(r.status==='unsaved'&&r.book){
+      const retry=document.createElement('button');retry.className='btn';retry.textContent=T('try_again');
+      retry.onclick=()=>{retry.disabled=true;keepImport(r)};
+      row.appendChild(retry);
+    }
+    box.appendChild(row);
+  });
+}
+async function keepImport(r){   // a book that is open but not stored: store it with the place and bookmarks made so far
+  const book=r.book;let kept;
+  try{kept=await saveBook(book)}catch{}
+  if(kept){r.status='added';r.book=null}
+  renderImportResults();
+  if(!kept){notSaved('what_book',()=>keepImport(r),'import:'+book.id);return false}
+  nowSaved('import:'+book.id);
+  if(S.book===book){
+    const {i,mode,bookmarks}=S;
+    await loadBook(kept,i||undefined);setMode(mode);
+    for(const m of bookmarks)await setBookmarkAt(m,true,false,kept);
+  }else buildLibrary();
+  return true;
+}
 async function addBooks(files){
   closeSheets();pause();$('#pct').textContent='';$('#splash').classList.remove('hidden');
-  let first=null,added=0,unsaved=false;
+  let first=null,results=[];
   for(const[i,f]of files.entries()){
     $('#splash-msg').textContent=files.length>1?T('adding').replace('{i}',i+1).replace('{n}',files.length):T('opening');
     try{
-      const book=f.name.toLowerCase().endsWith('.epub')?await epubToBook(f)
+      let book=f.name.toLowerCase().endsWith('.epub')?await epubToBook(f)
                 :f.name.toLowerCase().endsWith('.pdf')?await pdfToBook(f)
                 :textToBook(Reading.decodeText(new Uint8Array(await f.arrayBuffer())),f.name.replace(/\.[^.]+$/,''),'f:'+f.name+':'+f.size);
       if(!book.words.length)throw new Error(T('no_text_file'));
-      await saveBook(book).catch(()=>{unsaved=true}); // readable now; report when it cannot be kept offline
-      first=first||book;added++;
-      PostHog.track('book_imported',{format:f.name.toLowerCase().endsWith('.epub')?'epub':f.name.toLowerCase().endsWith('.pdf')?'pdf':'txt',source:'file'});
-    }catch(err){toast(T('cannot_open')+f.name)}
+      try{
+        book=await saveBook(book);
+        results.push({name:f.name,status:'added'});
+        PostHog.track('book_imported',{format:f.name.toLowerCase().endsWith('.epub')?'epub':f.name.toLowerCase().endsWith('.pdf')?'pdf':'txt',source:'file'});
+      }catch(err){
+        book.temporary=true;   // readable now, but not kept offline and not listed as saved
+        results.push({name:f.name,status:'unsaved',book});
+      }
+      first=first||book;
+    }catch(err){results.push({name:f.name,status:'failed'})}
   }
   if(first)await loadBook(first);
   $('#splash').classList.add('hidden');
+  lastImportResults=results;
   if(first&&!first.lang)toast(T('lang_unknown'));
-  if(added>1)toast(T('added_n').replace('{n}',added));
-  if(unsaved)toast(T('storage_notice'));
+  if(results.length>1||results.some(r=>r.status!=='added')){
+    renderImportResults();openSheet('#s-results');
+  }
+  return results;
+}
+// "Delete everything": marker first so another tab or the next start finishes the same deletion.
+async function finishWipe(){
+  if(!clearLocalExceptAnalytics())throw new Error('storage');
+  await idb('readwrite',s=>s.clear());
+  try{if(typeof chrome!=='undefined'&&chrome.storage?.local?.remove)await chrome.storage.local.remove(['extMode','extWpm'])}catch{throw new Error('storage')}
+  try{localStorage.removeItem('sr:wipe')}catch{throw new Error('storage')}
+}
+async function deleteEverything(){
+  S.wiping=true;clearTimeout(saveTimer);clearTimeout(S.timer);clearInterval(keepAlive);try{speechSynthesis&&speechSynthesis.cancel()}catch{}
+  const nextEpoch=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
+  try{localStorage.setItem('sr:epoch',nextEpoch);localStorage.setItem('sr:wipe','1')}
+  catch(e){
+    try{
+      localStorage.removeItem('sr:wipe');
+      if(PAGE_EPOCH===null)localStorage.removeItem('sr:epoch');else localStorage.setItem('sr:epoch',PAGE_EPOCH);
+    }catch{}
+    S.wiping=false;
+    showNotice(T('not_saved').replace('{what}',T('delete_all')),[{label:T('try_again'),fn:deleteEverything}]);
+    return false;
+  }
+  try{await withStateLock(finishWipe)}
+  catch(e){
+    location.reload();   // boot finishes the marked wipe or shows a retryable start error
+    return false;
+  }
+  location.reload();return true;
+}
+addEventListener('storage',e=>{
+  if((e.key==='sr:wipe'&&e.newValue!==null)||(e.key==='sr:epoch'&&e.newValue!==null&&e.newValue!==PAGE_EPOCH)){
+    S.wiping=true;clearTimeout(saveTimer);clearTimeout(S.timer);clearInterval(keepAlive);
+    try{speechSynthesis&&speechSynthesis.cancel()}catch{}
+    location.reload();return;
+  }
+  if(e.key==='sr:library'&&S.book)leaveIfRemoved(S.book);
+});
+async function leaveIfRemoved(book){   // another tab changed the library
+  buildLibrary();
+  if(book.temporary||book.id==='starter')return;
+  // A tab still running the released version can give an old id to another text: then this book is gone.
+  const now=await libraryBook(book.id).catch(()=>null);
+  if(now&&!sameText(now,book))book.temporary=true;else await stillStored(book);
 }
 // A book opened from another app ("Open with" on Android): the shell serves it at shared-file until it is taken
 async function openShared(){
@@ -1651,7 +2238,7 @@ addEventListener('keydown',e=>{
   else if(e.key==='ArrowRight'){pause();S.i=Math.min(S.book.words.length-1,S.i+10);show()}
   else if(e.key==='ArrowLeft'){pause();S.i=Math.max(0,S.i-10);show()}
   else if(e.key==='ArrowUp'){setWpm(S.wpm+wpmStep(true))} else if(e.key==='ArrowDown'){setWpm(S.wpm-wpmStep(false))}
-  else if(e.key==='m'){setMode(S.mode==='pacer'?'rsvp':'pacer');saveBookPrefs()}
+  else if(e.key==='m'){setMode(S.mode==='pacer'?'rsvp':'pacer');save()}
   else if(e.key==='b')toggleBookmark();
   else if(e.key==='Escape')closeSheets();
 });

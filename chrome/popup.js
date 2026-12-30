@@ -4,10 +4,18 @@ const $ = s => document.querySelector(s);
 const t = key => chrome.i18n.getMessage(key) || key;
 for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
 
+const EPOCH = (() => { try { return localStorage.getItem('sr:epoch') || null; } catch { return null; } })();
 const get = (k, d) => { try { const v = localStorage.getItem('sr:' + k); return v === null ? d : JSON.parse(v); } catch { return d; } };
-const set = (k, v) => { try { localStorage.setItem('sr:' + k, JSON.stringify(v)); } catch {} };
+const set = (k, v) => {
+  try {
+    if (localStorage.getItem('sr:wipe') !== null || (localStorage.getItem('sr:epoch') || null) !== EPOCH) return false;
+    localStorage.setItem('sr:' + k, JSON.stringify(v));
+    return true;
+  } catch { return false; }
+};
 const dayKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-const days = get('days', {}), goal = get('goal', 1000), today = days[dayKey()] || 0;
+const saved = get('goal', 1000), goal = Number.isSafeInteger(saved) && saved > 0 ? saved : 1000;   // 0 would make every day count, for ever
+const days = get('days', {}) || {}, today = days[dayKey()] || 0;
 const day = new Date(); let streak = 0;
 if (today < goal) day.setDate(day.getDate() - 1);
 while ((days[dayKey(day)] || 0) >= goal) { streak++; day.setDate(day.getDate() - 1); }
@@ -28,16 +36,42 @@ function renderPrefs() {
     const mins = Math.max(1, Math.round(pageWords / wpm));
     $('#read-meta').textContent = `${fmt(pageWords)} words · ~${mins} min`;
   }
-  set('extMode', mode);
-  set('extWpm', wpm);
-  chrome.storage?.local?.set?.({extMode: mode, extWpm: wpm}).catch?.(() => {});
 }
 renderPrefs();
 
-$('#mode-pacer').addEventListener('click', () => { mode = 'pacer'; renderPrefs(); });
-$('#mode-rsvp').addEventListener('click', () => { mode = 'rsvp'; renderPrefs(); });
-$('#wpm-down').addEventListener('click', () => { wpm = Math.max(100, wpm - (wpm > 300 ? 50 : 20)); renderPrefs(); });
-$('#wpm-up').addEventListener('click', () => { wpm = Math.min(1500, wpm + (wpm >= 300 ? 50 : 20)); renderPrefs(); });
+async function savePrefs(previous) {
+  const rollback = () => { set('extMode', previous.mode); set('extWpm', previous.wpm); };
+  if (!set('extMode', mode) || !set('extWpm', wpm)) { rollback(); return false; }
+  try {
+    if (chrome.storage?.local?.set) await chrome.storage.local.set({extMode: mode, extWpm: wpm});
+    return true;
+  } catch {
+    rollback();
+    return false;
+  }
+}
+let prefsQueue = Promise.resolve();
+function changePrefs(apply) {
+  prefsQueue = prefsQueue.then(() => commitPrefs(apply));
+  return prefsQueue;
+}
+async function commitPrefs(apply) {
+  const previous = {mode, wpm};
+  apply();
+  const ok = await savePrefs(previous);
+  if (!ok) {
+    mode = previous.mode; wpm = previous.wpm;
+    $('#prefs-error').textContent = t('prefsFailed');
+    $('#prefs-error').hidden = false;
+  } else {
+    $('#prefs-error').hidden = true;
+  }
+  renderPrefs();
+}
+$('#mode-pacer').addEventListener('click', () => changePrefs(() => { mode = 'pacer'; }));
+$('#mode-rsvp').addEventListener('click', () => changePrefs(() => { mode = 'rsvp'; }));
+$('#wpm-down').addEventListener('click', () => changePrefs(() => { wpm = Math.max(100, wpm - (wpm > 300 ? 50 : 20)); }));
+$('#wpm-up').addEventListener('click', () => changePrefs(() => { wpm = Math.min(1500, wpm + (wpm >= 300 ? 50 : 20)); }));
 
 const command = (await chrome.commands?.getAll?.().catch(() => []) ?? []).find(c => c.name === 'read-page');
 $('#shortcut').textContent = command?.shortcut ? t('shortcutHint').replace('{key}', command.shortcut) + ' · ' : '';

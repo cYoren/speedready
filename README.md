@@ -243,6 +243,11 @@ script (`AXE_PATH` can select it); it does not download books from public source
 `PLAYWRIGHT_MODULE`, `CHROMIUM`, and `AUDIT_URL` can select local tooling and the preview URL.
 Screenshots and the JSON result are saved under the ignored `dist/audit/` directory.
 
+`tests/state_web.cjs` checks stored data, refused writes, tabs, removal and erasure.
+`tests/library_random.cjs` runs two tabs with random actions, refused writes and tabs that die
+halfway, then checks that no book, place or bookmark was lost. It prints its seed when it fails;
+`SEED` repeats that run and `SECONDS` sets the duration. Both use the same `PLAYWRIGHT_MODULE` and `CHROMIUM`.
+
 ## Usage data
 
 Anonymous product events go to PostHog (PostHog, Inc., USA): a screen opening, a finished

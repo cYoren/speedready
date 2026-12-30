@@ -37,5 +37,8 @@
  },
  "pdfBlocked": {
   "message": "Chrome a bloqué ce PDF pour l’extension. Télécharge-le et ajoute-le dans Livres ☰."
+ },
+ "prefsFailed": {
+  "message": "Impossible d’enregistrer tes réglages de lecture."
  }
 }

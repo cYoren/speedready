@@ -37,5 +37,8 @@
  },
  "pdfBlocked": {
   "message": "Chrome lät inte tillägget öppna den här PDF:en. Ladda ner den och lägg till den under Böcker ☰."
+ },
+ "prefsFailed": {
+  "message": "Kunde inte spara dina läsinställningar."
  }
 }

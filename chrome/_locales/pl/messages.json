@@ -37,5 +37,8 @@
  },
  "pdfBlocked": {
   "message": "Chrome nie udostępnił tego PDF rozszerzeniu. Pobierz go i dodaj w Książki ☰."
+ },
+ "prefsFailed": {
+  "message": "Nie udało się zapisać ustawień czytania."
  }
 }

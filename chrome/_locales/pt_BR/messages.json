@@ -37,5 +37,8 @@
  },
  "pdfBlocked": {
   "message": "O Chrome não liberou este PDF para a extensão. Baixe e adicione em Livros ☰."
+ },
+ "prefsFailed": {
+  "message": "Não foi possível salvar seus ajustes de leitura."
  }
 }
