@@ -106,8 +106,9 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'dist/audit'),base=pr
   await p.evaluate(async()=>{
     const proto=IDBObjectStore.prototype,realPut=proto.put;
     proto.put=function(...args){
-      proto.put=realPut;
       const req=realPut.apply(this,args);
+      if(!String(args[1]).startsWith('book:'))return req;   // the dictionary may be stored at the same moment
+      proto.put=realPut;
       req.addEventListener('success',()=>{try{req.transaction.abort()}catch{}});
       return req;
     };
