@@ -19,18 +19,17 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'dist/audit'),base=pr
   assert.equal(imported.title,'A & B');assert.equal(imported.lang,'fil');
   for(const word of ['Before','Nested','prose','After','Direct','section','Footnote'])assert(imported.text.includes(word),word+' missing');
   assert(!imported.text.includes('Never execute'));assert.equal(imported.chapters[0][0],'Our chapter');checks.push('Valid namespaced/single-quoted EPUB preserves title, text and TOC');
-  // Synthetic books without a committed body use the temporary reader path.
-  await p.evaluate(async()=>{const b=textToBook(Array.from({length:16000},(_,i)=>'word'+i).join(' '),'Long book','audit:long');b.temporary=true;await loadBook(b);S.cells[0].focus();S.i=2700;show(false)});
+  await p.evaluate(async()=>{const b=textToBook(Array.from({length:16000},(_,i)=>'word'+i).join(' '),'Long book','audit:long');await loadBook(b);S.cells[0].focus();S.i=2700;show(false)});
   assert.equal(await p.locator('#page .cur').innerText(),'word2700');assert.equal(await p.evaluate(()=>document.activeElement.textContent),'word2700');checks.push('Pacer continues beyond the first 2,040 words, including one long paragraph');
   await p.evaluate(()=>{S.i=15999;show(false)});assert.equal(await p.locator('#page .cur').innerText(),'word15999');
-  await p.evaluate(async()=>{await loadBook({...textToBook('Keep this book open.','Keep','audit:keep'),temporary:true})});
+  await p.evaluate(async()=>{await loadBook(textToBook('Keep this book open.','Keep','audit:keep'))});
   await p.locator('#page .cur').focus();await p.keyboard.press('Enter');await p.locator('#s-word').waitFor({state:'visible'});await p.keyboard.press('Escape');
   await p.evaluate(async()=>addBooks([new File(['   \n\n'],'empty.txt')]));assert.equal(await p.evaluate(()=>S.book.id),'audit:keep');checks.push('Empty import leaves the current book intact; words open with keyboard');
   await p.evaluate(async()=>{
    const real=idb;idb=(mode,fn)=>mode==='readwrite'?Promise.reject(new Error('QuotaExceededError')):real(mode,fn);
    try{await addBooks([new File(['A readable temporary book.'],'temporary.txt')])}finally{idb=real}
   });assert((await p.locator('#s-results').innerText()).includes('could not be saved'));await p.keyboard.press('Escape');checks.push('Storage failure is visible while the book remains readable');
-  await p.evaluate(async()=>{await loadBook({...textToBook('Der M\u00fcller stand in der T\u00fcr der alten M\u00fchle.','Gloss','audit:gloss','de'),temporary:true})});
+  await p.evaluate(async()=>{await loadBook(textToBook('Der M\u00fcller stand in der T\u00fcr der alten M\u00fchle.','Gloss','audit:gloss','de'))});
   await p.evaluate(()=>{S.gloss=true;document.body.classList.remove('plain');refreshGlosses();show(false)});
   const glossShown=await p.evaluate(()=>[...document.querySelectorAll('#page .c .g')].some(g=>g.textContent.trim()&&getComputedStyle(g).display!=='none'));
   await p.evaluate(()=>{S.gloss=false;document.body.classList.add('plain');refreshGlosses()});
@@ -71,10 +70,10 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'dist/audit'),base=pr
   }
   await p.keyboard.press('Escape');await p.setViewportSize({width:390,height:844});
   for(const [lang,text] of [['ar','مَرْحَبًا بالعالم. هذه قصة قصيرة.'],['ja','私は本を読みます。楽しい物語です。'],['zh','我喜欢读书。这是一本有趣的书。'],['hi','नमस्ते दुनिया। यह एक कहानी है।']]){
-   await p.evaluate(async({lang,text})=>{await loadBook({...textToBook(text,lang,'audit:'+lang,lang),temporary:true})},{lang,text});
+   await p.evaluate(async({lang,text})=>{await loadBook(textToBook(text,lang,'audit:'+lang,lang))},{lang,text});
    await p.screenshot({path:path.join(out,lang+'.png')});
   }
-  await p.evaluate(async()=>{await loadBook({...textToBook('super'.repeat(35),'Long word','audit:word'),temporary:true});setMode('rsvp')});
+  await p.evaluate(async()=>{await loadBook(textToBook('super'.repeat(35),'Long word','audit:word'));setMode('rsvp')});
   assert(await p.locator('#rsvp-word').evaluate(e=>e.scrollWidth<=e.clientWidth+1));checks.push('Arabic/Japanese/Chinese/Hindi reading and a long RSVP word');
   await p.evaluate(async()=>{
    const entry=lib().find(b=>b.title==='A & B');await loadBook(await libraryBook(entry.id));await navigator.serviceWorker.ready;

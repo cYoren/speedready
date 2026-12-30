@@ -33,76 +33,101 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
     return {ctx,p,errors};
   };
   try{
-    // A read failure cannot authorize deletion. A previous removal cannot
-    // authorize deleting a reimport committed before its index update.
+    // The rule: the stored text is the book. A read failure or a refused write never removes it, and the app always starts.
     {
       const {ctx,p}=await fresh();
-      const result=await p.evaluate(async()=>{
-        const a=textToBook('one two three four','A','a');
-        await saveBook(a);buildLibrary();
+      const got=await p.evaluate(async()=>{
+        const b=await saveBook(textToBook('one two three four','Private','f:private.txt:19'));buildLibrary();
         const get=IDBObjectStore.prototype.get;
-        IDBObjectStore.prototype.get=function(k){if(k==='book:a')throw Error('busy');return get.call(this,k)};
+        IDBObjectStore.prototype.get=function(k){if(k==='book:'+b.id)throw Error('busy');return get.call(this,k)};
         await document.querySelectorAll('#library .book button:first-child')[1].onclick();
         IDBObjectStore.prototype.get=get;
-        await sweepLibrary();
-        const survived=!!await libraryBook('a')&&lib().some(x=>x.id==='a');
-        LS.set('pos:a',2);LS.set('marks:a',[2]);a.old2new=[0,1,1,2];
-        LS.set('pos:starter',37);LS.set('marks:starter',[37]);
+        const listedAfterReadError=listed(b.id);
+        await loadBook(b);S.i=2;show();await save();await toggleBookmark();
         const set=Storage.prototype.setItem;
-        Storage.prototype.setItem=function(k,v){if(k==='sr:migrating:a')throw Error('full');return set.call(this,k,v)};
-        const original=S.book;S.book=a;
-        await migrateOldBook(a);
-        const retry=noticeRetry.fn;
-        S.book=original;Storage.prototype.setItem=set;
-        await retry();
-        return [survived,LS.get('pos:a'),LS.get('marks:a'),LS.get('pos:starter'),LS.get('marks:starter')];
+        Storage.prototype.setItem=function(k,v){if(k==='sr:library')throw Error('quota');return set.call(this,k,v)};
+        await removeBook(b,false);Storage.prototype.setItem=set;
+        const intact=[!!await libraryBook(b.id),!S.book.temporary,LS.get('pos:'+b.id),LS.get('marks:'+b.id)];
+        const says=$('#notice-text').textContent;
+        await document.querySelector('#notice-actions button').onclick();
+        const left=Object.keys(localStorage).filter(k=>localStorage.getItem(k).includes('private')||k.includes('private'));
+        return [listedAfterReadError,intact,/Could not remove/.test(says),await libraryBook(b.id)??null,left,S.book.id,notices.length];
       });
-      assert.deepEqual(result,[true,1,[1],37,[37]]);
+      assert.deepEqual(got,[true,[true,true,2,[2]],true,null,[],'starter',0]);
+      checks.push('refused removal leaves the book whole, and Try again leaves nothing behind');
+      await ctx.close();
+    }
+    {
+      const {ctx,p,errors}=await fresh();
+      await p.evaluate(async()=>{
+        await loadBook(await saveBook(textToBook('one two three four','Mine','f:mine.txt:19')));S.i=3;show();await save();
+        for(const k of ['goal','wpm','size','rate'])localStorage.setItem('sr:'+k,'0');
+        localStorage.setItem('sr:prefs:f:mine.txt:19','{"wpm":0}');localStorage.setItem('sr:library','not a list');
+      });
+      await p.reload();await waitBoot(p);
+      assert.deepEqual(await p.evaluate(()=>[goal(),S.wpm,S.size,S.rate,S.book.title,S.i,lib().length]),[1000,120,19,.9,'Mine',3,1]);
+      // The text cannot be read during one start: the app opens anyway and returns to the book on the next start.
+      await ctx.addInitScript(()=>{if(sessionStorage.getItem('noIdb'))IDBObjectStore.prototype.get=IDBObjectStore.prototype.getAllKeys=()=>{throw Error('busy')}});
+      await p.evaluate(()=>sessionStorage.setItem('noIdb','1'));await p.reload();await waitBoot(p);
+      assert.deepEqual(await p.evaluate(()=>[S.book.id,lib().length]),['starter',1]);
+      await p.evaluate(()=>sessionStorage.removeItem('noIdb'));await p.reload();await waitBoot(p);
+      assert.deepEqual(await p.evaluate(()=>[S.book.title,S.i]),['Mine',3]);
+      assert.deepEqual(errors,[]);checks.push('zero goal, bad settings, a damaged list and an unreadable text do not stop the start');
       await ctx.close();
     }
     {
       const {ctx,p}=await fresh();
       const other=await ctx.newPage();await other.goto(base);await waitBoot(other);
-      const result=await p.evaluate(async()=>{
+      const got=await p.evaluate(async()=>{   // stored but not listed: everything about it is still saved
         const b=textToBook('one two three four','Queued','gutenberg:999');
-        await idb('readwrite',s=>s.put(b,'book:'+b.id));
-        await downloadBook({id:999});
-        const listed=lib().some(x=>x.id===b.id);
+        await idb('readwrite',s=>s.put(b,'book:'+b.id));await downloadBook({id:999});
         const set=Storage.prototype.setItem;
         Storage.prototype.setItem=function(k,v){if(k==='sr:marks:'+b.id)throw Error('quota');return set.call(this,k,v)};
         await setBookmarkAt(1,true);await setBookmarkAt(3,true);
         Storage.prototype.setItem=set;
-        for(let i=0;i<2&&noticeRetry;i++){await noticeRetry.fn();clearNotice()}
-        return [listed,LS.get('marks:'+b.id,[])];
+        const oneNotice=notices.length,retried=await retryUnsaved();
+        S.i=2;show();await save();
+        return [oneNotice,retried,notices.length,LS.get('marks:'+b.id,[]),LS.get('pos:'+b.id,null)];
       });
-      await other.evaluate(async()=>removeBook(await libraryBook('gutenberg:999'),false));
+      assert.deepEqual(got,[1,true,0,[1,3],2]);
+      await other.evaluate(async()=>{await rebuildLibrary();await removeBook(await libraryBook('gutenberg:999'),false)});
+      // A different book takes the freed id: the old tab must not write its places into it.
+      await other.evaluate(async()=>saveBook(textToBook('other words are here','Next','gutenberg:999')));
+      await p.waitForFunction(()=>S.book.temporary);
       const recreated=await p.evaluate(async()=>{
-        S.i=2;S.wpm=401;await save();await toggleBookmark();saveSync();
-        return Object.keys(localStorage).filter(k=>/^sr:(pos|marks|prefs):gutenberg:999/.test(k));
+        S.i=1;show();S.wpm=401;await save();await toggleBookmark();saveSync();
+        return Object.keys(localStorage).filter(k=>/^sr:(pos|marks|prefs|clean):gutenberg:999/.test(k));
       });
-      assert.deepEqual([result,recreated],[[true,[1,3]],[]]);
+      assert.deepEqual(recreated,[]);
+      checks.push('an unlisted book saves and retries; a removed one is never written again');
       await ctx.close();
     }
+    // State captured from the released page (master 5ffa050): nothing is lost and nothing is called damaged.
     {
-      const {ctx,p}=await fresh();
-      const got=await p.evaluate(async()=>{
-        for(const k of ['goal','wpm','size'])localStorage.setItem('sr:'+k,'0');
-        localStorage.setItem('sr:prefs:bad','{"wpm":0}');
-        const settings=[goal(),LS.get('wpm',120),LS.get('size',19),LS.get('prefs:bad',{}).wpm??null];
-        localStorage.removeItem('sr:goal');
-        const b=textToBook('one two three four','Private','f:private.txt:19');
-        await saveBook(b);
-        LS.set('library',lib().map(({generation,...entry})=>entry));
-        await loadBook(b);S.i=2;await save();await toggleBookmark();
-        const state=[LS.get(bookKey(),null),LS.get(marksKey(),[])];
-        const set=Storage.prototype.setItem;
-        Storage.prototype.setItem=function(k,v){if(k==='sr:library')throw Error('quota');return set.call(this,k,v)};
-        await removeBook(b,false);Storage.prototype.setItem=set;
-        const intact=!!await libraryBook(b.id)&&!S.book.temporary;
-        await removeBook(b,false);
-        return [settings,state,intact,localStorage.getItem('sr:removed:library')?.includes(b.id)??false];
+      const {ctx,p,errors}=await fresh();
+      await p.evaluate(async()=>{
+        const first=textToBook('Chapter one.\n\nThe first released book has some words to read here.','first','f:first.txt:66');
+        const second=textToBook('A second released book with other words entirely in it.','second','f:second.txt:55');
+        await idb('readwrite',s=>{s.put(first,'book:'+first.id);return s.put(second,'book:'+second.id)});
+        localStorage.clear();
+        for(const [k,v] of Object.entries({
+          'marks:f:first.txt:66':'[3]','marks:f:second.txt:55':'[]','days':'{"2026-12-29":60}',
+          'prefs:f:second.txt:55':'{"wpm":310,"mode":"rsvp","gloss":true,"tts":false}','prefs:f:first.txt:66':'{"wpm":310,"mode":"pacer","gloss":true,"tts":false}',
+          'library':'[{"id":"f:second.txt:55","title":"second","lang":"en","n":10,"fp":"A second released book with other words entirely in it."},{"id":"f:first.txt:66","title":"first","lang":"en","n":12,"fp":"Chapter one. The first released book has some words to read here."}]',
+          'unknown':'["de:Tür"]','learned':'["de:Haus"]','clean:f:first.txt:66':'true','clean:f:second.txt:55':'true','pos:starter':'25','wpm':'310','goal':'2500',
+          'marks:starter':'[25]','pos:f:first.txt:66':'3','dark':'true','vocab':'[["Haus","Haus","house","Das Haus.","Buch","de:Haus>en"],["alt","alt","old","Alt.","Buch"]]',
+          'lastBook':'"f:second.txt:55"','prefs:starter':'{"wpm":120,"mode":"pacer","gloss":true,"tts":false}','rate':'1.1','pos:f:second.txt:55':'1','size':'20',
+        }))localStorage.setItem('sr:'+k,v);
       });
-      assert.deepEqual(got,[[1000,120,19,null],[2,[2]],true,false]);
+      await p.reload();await waitBoot(p);
+      const got=await p.evaluate(async()=>{
+        const now=[S.book.title,S.i,S.mode,S.wpm,goal(),S.size,S.rate,S.vocab.length,S.learned.size,S.unknown.size,LS.get('days',{})['2026-12-29'],notices.length,lib().map(b=>b.title)];
+        await loadBook(await libraryBook('f:first.txt:66'));now.push(S.i,S.bookmarks);
+        await loadBook(await starterBook());now.push(S.i,S.bookmarks,Object.keys(localStorage).filter(k=>k.includes('backup')));
+        return now;
+      });
+      assert.deepEqual(got,['second',1,'rsvp',310,2500,20,1.1,2,1,1,60,0,['second','first'],3,[3],25,[25],[]]);
+      assert.deepEqual(errors,[]);checks.push('state written by the released version opens unchanged');
       await ctx.close();
     }
     // 1. Damaged stored data: copied to a backup first, told once, readable parts survive.
@@ -158,20 +183,20 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       assert.ok(!/Bookmark|Marcar/.test(v.toast)||v.toast==='','no success toast before write');
       await p.locator('#notice-actions button',{hasText:'Try again'}).first().click();
       await p.waitForFunction(()=>!document.querySelector('#notice-actions button').disabled);
-      assert.equal(await p.evaluate(()=>noticeQueue.length),0);
+      assert.equal(await p.evaluate(()=>notices.length),1,'a failed retry does not pile up notices');
       await p.evaluate(()=>{Storage.prototype.setItem=window.__realSet;S.i=20;S.shown=20;show(false)});
       await p.locator('#notice-actions button',{hasText:'Try again'}).first().click();
       await p.waitForFunction(()=>LS.get('marks:starter',[]).includes(5),null,{polling:100});
       assert.deepEqual(await p.evaluate(()=>LS.get('marks:starter',[])),[5],'retry saves the failed position, not the current one');
-      // partial tombstone write failure rolls the list back
+      // a second refused bookmark changes nothing
       await p.evaluate(()=>{
         window.__realSet=Storage.prototype.setItem;
-        Storage.prototype.setItem=function(k,v){if(k==='sr:removed:marks:starter')throw new Error('quota');return window.__realSet.call(this,k,v)};
+        Storage.prototype.setItem=function(k,v){if(k==='sr:marks:starter')throw new Error('quota');return window.__realSet.call(this,k,v)};
         S.i=40;S.shown=40;show(false);
       });
       await p.locator('#b-mark').click();
       await p.waitForFunction(()=>document.querySelector('#notice').classList.contains('on'));
-      assert.deepEqual(await p.evaluate(()=>LS.get('marks:starter',[])),[5],'failed list write is rolled back');
+      assert.deepEqual(await p.evaluate(()=>LS.get('marks:starter',[])),[5],'a refused write leaves the stored bookmarks');
       assert.equal(await p.locator('#b-mark').textContent(),'☆');
       await p.evaluate(()=>{Storage.prototype.setItem=window.__realSet});
       await p.locator('#notice-actions button',{hasText:'Try again'}).first().click();
@@ -241,9 +266,9 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       const days=await a.evaluate(()=>LS.get('days',{}));
       assert.equal(Object.values(days).reduce((x,y)=>x+y,0),300,JSON.stringify(days));
       // per-book prefs merge fields across tabs instead of overwriting the other tab's pace
-      await b.evaluate(async()=>{S.wpm=300;await saveBookPrefs()});
+      await b.evaluate(async()=>{S.wpm=300;await save()});
       await a.waitForFunction(()=>LS.get('prefs:starter',{}).wpm===300,null,{polling:100});
-      await a.evaluate(async()=>{S.gloss=false;await saveBookPrefs()});
+      await a.evaluate(async()=>{S.gloss=false;await save()});
       await a.waitForFunction(()=>LS.get('prefs:starter',{}).gloss===false,null,{polling:100});
       const prefs=await a.evaluate(()=>LS.get('prefs:starter',{}));
       assert.equal(prefs.wpm,300,'stale tab must not revert another tab pace');assert.equal(prefs.gloss,false);
@@ -298,18 +323,17 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       // orphan body is recovered, interrupted reimport survives
       await p.evaluate(async()=>{
         await idb('readwrite',s=>s.put(textToBook('Orphan text survives.','Orphan book','orphan1'),'book:orphan1'));
-        await idb('readwrite',s=>s.put(textToBook('Deleted by reader.','Deleted book','orphan2'),'book:orphan2'));
-        LS.set('removed:library',{orphan2:Date.now()});
+        await idb('readwrite',s=>s.put(textToBook('Second orphan text.','Second orphan','orphan2'),'book:orphan2'));
       });
       await p.reload();await waitBoot(p);
       state=await p.evaluate(async()=>({lib:lib(),b1:await libraryBook('orphan1'),b2:await libraryBook('orphan2')}));
       const rec=state.lib.find(x=>x.id==='orphan1');
-      assert.ok(rec&&rec.recovered===true,'orphan appears as recovered');
+      assert.ok(rec,'unlisted text is listed again');assert.ok(/Recovered 2 books/.test(await p.locator('#notice-text').textContent()));
       assert.ok(state.b1&&state.b1.title==='Orphan book');
-      assert.ok(state.b2,'committed reimport survives a stale tombstone');
+      assert.ok(state.b2,'both texts are kept');
       assert.ok(state.lib.some(x=>x.id==='orphan2'));
       assert.deepEqual(errors,[]);
-      checks.push('book removal confirmed, words asked, orphans recovered including interrupted reimports');
+      checks.push('book removal confirmed, words asked, unlisted books recovered');
       await ctx.close();
     }
     // 5. Delete everything: lists what goes, exports words, keeps analytics choice, wipes memory/tabs, resumes.
@@ -374,7 +398,6 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       await p.locator('#s-words').waitFor({state:'visible'});
       await p.locator('#words-list .row').first().locator('button').click();
       await p.waitForFunction(()=>S.vocab.length===4999);
-      assert.ok(await p.evaluate(()=>!!LS.get('removed:vocab',{})['de:w0>pt']));
       await p.reload();await waitBoot(p);
       assert.equal(await p.evaluate(()=>S.vocab.length),4999,'single word delete survives reload');
       assert.deepEqual(errors,[]);
@@ -397,29 +420,35 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       assert.equal(res.lib.length,2,'two same-name different-text files get separate ids');
       const texts=await p.evaluate(async()=>Promise.all(lib().slice(0,2).map(async b=>(await libraryBook(b.id)).words.slice(-1)[0])));
       assert.deepEqual(texts.sort(),['alpha','bravo']);
-      // no half-saved book when library list write fails
+      // The text is stored but the list refuses: the book counts as added, the list is reported and rebuilt.
       await p.evaluate(()=>{
         window.__realSet=Storage.prototype.setItem;
-        Storage.prototype.setItem=function(k,v){if(k==='sr:library'||k==='sr:removed:library')throw new Error('quota');return window.__realSet.call(this,k,v)};
+        Storage.prototype.setItem=function(k,v){if(k==='sr:library')throw new Error('quota');return window.__realSet.call(this,k,v)};
       });
       const failed=await p.evaluate(async()=>{
         const f=new File(['Half saved fail text.'],'half.txt');const r=await addBooks([f]);
         const bodyKeys=await idb('readonly',s=>s.getAllKeys());
         return {r,keys:bodyKeys.filter(k=>String(k).startsWith('book:')).length,notice:$('#notice-text').textContent,noticeOn:$('#notice').classList.contains('on')};
       });
-      assert.equal(failed.r[0].status,'unsaved');
+      assert.equal(failed.r[0].status,'added');assert.ok(/library/.test(failed.notice),failed.notice);
       assert.equal(typeof failed.keys,'number');
       const halfBody=await p.evaluate(async()=>{const keys=await idb('readonly',s=>s.getAllKeys());let n=0;for(const k of keys){if(String(k).startsWith('book:')){const b=await idb('readonly',s=>s.get(k));if(b&&b.title==='half')n++}}return n});
       assert.equal(halfBody,1,'index failure preserves the body for recovery');
       await p.evaluate(()=>{Storage.prototype.setItem=window.__realSet});
+      await p.locator('#notice-actions button',{hasText:'Try again'}).click();
+      await p.waitForFunction(()=>lib().some(b=>b.title==='half')&&!/Not saved/.test($('#notice-text').textContent));
+      // The text itself is refused: the book stays readable, says so, and Try again keeps the place and bookmarks.
+      await p.evaluate(async()=>{
+        const put=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=()=>{throw Error('full')};
+        await addBooks([new File(['Only in memory for now.'],'late.txt')]);IDBObjectStore.prototype.put=put;
+        S.i=2;show();await toggleBookmark();
+      });
+      assert.ok(/could not be saved/.test(await p.locator('#import-results').textContent()));
       await p.locator('#import-results button').click();
-      await p.locator('#import-results button').waitFor({state:'detached'});
-      assert.deepEqual(await p.evaluate(async()=>{
-        S.i=2;await save();await toggleBookmark();
-        return [LS.get(bookKey(),null),LS.get(marksKey(),[])];
-      }),[2,[2]]);
+      await p.waitForFunction(()=>LS.get('pos:'+S.book.id,null)===2&&!S.book.temporary);
+      assert.deepEqual(await p.evaluate(()=>[LS.get('marks:'+S.book.id,[]),listed(S.book.id),S.i]),[[2],true,2]);
       // export says download started, and old client toast was "File saved"
-      await p.locator('#b-results-close').click();
+      await p.evaluate(()=>closeSheets());
       await p.evaluate(()=>{S.vocab=[['w','w','g','s','b','de:w>pt']]});
       await p.locator('#b-settings').click();
       const dl=p.waitForEvent('download');
@@ -427,7 +456,7 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       await dl;
       const toast=await p.locator('#toast').textContent();
       assert.ok(/Download started/.test(toast)&&!/File saved/.test(toast),toast);
-      checks.push('imports report each file, keep duplicates separate, roll back failures, honest export');
+      checks.push('imports report each file, keep duplicates separate, retry with the place kept, honest export');
       await ctx.close();
     }
     // 8. Popup preferences: no write on open, failed save reverts both values, partial write rolls back.
@@ -515,34 +544,32 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       checks.push('interrupted wipe with failing IndexedDB shows retry and finishes');
       await ctx.close();
     }
-    // 10. Migration retry reruns the whole migration once and never double-remaps.
-    {
+    // 10. Places saved before cleanup: shown converted, moved with the first write, never converted twice, at every refused step.
+    for(const refuse of ['clean','pos','marks','clean2']){
       const {ctx,p,errors}=await fresh();
-      const res=await p.evaluate(async()=>{
+      const got=await p.evaluate(async refuse=>{
         const book=textToBook('One two three four five six seven.','Old book','f:old.txt:32');
-        book.old2new=[0,1,1,3,4,5,5,6];
-        await saveBook(book);
-        LS.set('pos:'+book.id,2);LS.set('marks:'+book.id,[2]);
-        window.__realSet=Storage.prototype.setItem;
-        let failed=false;
+        book.old2new=[0,1,1,3,4,5,5,6];const {id}=await saveBook(book);
+        LS.set('pos:'+id,2);LS.set('marks:'+id,[2]);
+        const set=Storage.prototype.setItem;let calls=0;
         Storage.prototype.setItem=function(k,v){
-          if(!failed&&k==='sr:marks:'+book.id){failed=true;throw new Error('quota')}
-          return window.__realSet.call(this,k,v);
+          if(refuse==='clean2'?k==='sr:clean:'+id&&v==='true':k==='sr:'+refuse+':'+id)throw Error('quota');
+          return set.call(this,k,v);
         };
-        await loadBook(book);
-        Storage.prototype.setItem=window.__realSet;
-        return {id:book.id,clean:LS.get('clean:'+book.id,false),pos:LS.get('pos:'+book.id,null),marks:LS.get('marks:'+book.id,[]),bookmarks:[...S.bookmarks]};
-      });
-      await p.waitForFunction(()=>document.querySelector('#notice').classList.contains('on'));
-      assert.equal(res.clean,false);assert.equal(res.pos,1);
-      await p.locator('#notice-actions button',{hasText:'Try again'}).first().click();
-      await p.waitForFunction(id=>LS.get('clean:'+id,false)===true,res.id,{polling:100});
-      const after=await p.evaluate(id=>({pos:LS.get('pos:'+id),marks:LS.get('marks:'+id),bookmarks:[...S.bookmarks]}),res.id);
-      assert.equal(after.pos,1,'position is not remapped twice');assert.deepEqual(after.marks,[1]);assert.deepEqual(after.bookmarks,[1]);
+        await loadBook(await libraryBook(id));
+        const shown=[S.i,[...S.bookmarks]],ok=await setBookmarkAt(4,true);
+        await loadBook(await libraryBook(id));
+        const again=[S.i,[...S.bookmarks]];
+        Storage.prototype.setItem=set;
+        const retried=await retryUnsaved();
+        await loadBook(await libraryBook(id));
+        return [shown,ok,again,retried,[S.i,S.bookmarks],[LS.get('pos:'+id),LS.get('marks:'+id),LS.get('clean:'+id,false)]];
+      },refuse);
+      assert.deepEqual(got,[[1,[1]],false,[1,[1]],true,[1,[1,4]],[1,[1,4],true]],refuse);
       assert.deepEqual(errors,[]);
-      checks.push('failed migration retry reruns once without double remap');
       await ctx.close();
     }
+    checks.push('places from before cleanup survive a refusal at every step and convert once');
     // 11. Removing a book deletes only its own cards, including cards saved by another tab.
     {
       const {ctx,p,errors}=await fresh();
@@ -607,50 +634,26 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       await ctx.close();
       checks.push('reading days survive unload while the state lock waits');
     }
-    // 15. Old removal tombstones prune silently and damage labels for removals name words.
-    {
-      const {ctx,p,errors}=await fresh();
-      const r=await p.evaluate(()=>{
-        const old=Date.now()-40*864e5;
-        localStorage.setItem('sr:removed:vocab',JSON.stringify({'de:x>pt':old}));
-        const out=LS.get('removed:vocab',{});
-        return {out,backups:Object.keys(localStorage).filter(k=>k.startsWith('sr:backup:')).length,notice:document.querySelector('#notice').classList.contains('on')};
-      });
-      assert.deepEqual(r.out,{});assert.equal(r.backups,0);assert.equal(r.notice,false);
-      await p.evaluate(()=>localStorage.setItem('sr:removed:vocab','"broken"'));
-      await p.evaluate(()=>LS.get('removed:vocab',{}));
-      await p.waitForFunction(()=>document.querySelector('#notice').classList.contains('on'),null,{polling:100});
-      assert.ok(/words/.test(await p.locator('#notice-text').textContent()));
-      assert.deepEqual(errors,[]);
-      await ctx.close();
-      checks.push('expired tombstones prune silently and removal damage is named');
-    }
-    // 16. Cross-tab migration is serialized; temporary books do not persist prefs.
+    // 15. Two tabs write to a book with places from before cleanup; a temporary book stores nothing.
     {
       const {ctx,p,errors}=await fresh();
       const id=await p.evaluate(async()=>{
         const book=textToBook('One two three four five six seven.','Twin book','f:twin.txt:32');
-        book.old2new=[0,1,1,3,4,5,5,6];
-        await saveBook(book);
-        LS.set('pos:'+book.id,2);LS.set('marks:'+book.id,[2]);
-        return book.id;
+        book.old2new=[0,1,1,3,4,5,5,6];await saveBook(book);
+        LS.set('pos:'+book.id,2);LS.set('marks:'+book.id,[2]);return book.id;
       });
       const b=await ctx.newPage();await b.goto(base);await waitBoot(b);
-      await Promise.all([
-        p.evaluate(async id=>{const bk=await libraryBook(id);await loadBook(bk)},id),
-        b.evaluate(async id=>{const bk=await libraryBook(id);await loadBook(bk)},id),
-      ]);
-      const after=await p.evaluate(id=>({pos:LS.get('pos:'+id),marks:LS.get('marks:'+id),clean:LS.get('clean:'+id,false)}),id);
-      assert.equal(after.pos,1);assert.deepEqual(after.marks,[1]);assert.equal(after.clean,true);
+      await Promise.all([[p,3],[b,5]].map(([tab,at])=>tab.evaluate(async([id,at])=>{await loadBook(await libraryBook(id));await setBookmarkAt(at,true)},[id,at])));
+      assert.deepEqual(await p.evaluate(id=>[LS.get('pos:'+id),LS.get('marks:'+id).sort(),LS.get('clean:'+id,false)],id),[1,[1,3,5],true]);
       const temp=await p.evaluate(async()=>{
-        const t=textToBook('Temporary book text here.','Temp','ext:ephemeral');
-        t.temporary=true;await loadBook(t,0);S.wpm=444;await saveBookPrefs();
-        return {stored:localStorage.getItem('sr:prefs:ext:ephemeral'),state:LS.get('prefs:ext:ephemeral',null)};
+        const t=textToBook('Temporary book text here.','Temp','ext:ephemeral');t.temporary=true;
+        await loadBook(t,0);S.wpm=444;S.i=2;show();await save();saveSync();
+        return Object.keys(localStorage).filter(k=>k.includes('ext:ephemeral'));
       });
-      assert.equal(temp.stored,null,'temporary book does not persist prefs');
+      assert.deepEqual(temp,[]);
       assert.deepEqual(errors,[]);
       await ctx.close();
-      checks.push('cross-tab migration runs once and temporary books keep prefs in memory');
+      checks.push('two tabs convert old places once and temporary books store nothing');
     }
     // 17. Partial delete marker failure cleans the marker and leaves the app writable.
     {
