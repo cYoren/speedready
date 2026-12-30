@@ -33,6 +33,33 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
     return {ctx,p,errors};
   };
   try{
+    // A read failure cannot authorize deletion. A previous removal cannot
+    // authorize deleting a reimport committed before its index update.
+    {
+      const {ctx,p}=await fresh();
+      const result=await p.evaluate(async()=>{
+        const a=textToBook('one two three four','A','a');
+        await saveBook(a);buildLibrary();
+        const get=IDBObjectStore.prototype.get;
+        IDBObjectStore.prototype.get=function(k){if(k==='book:a')throw Error('busy');return get.call(this,k)};
+        await document.querySelectorAll('#library .book button:first-child')[1].onclick();
+        IDBObjectStore.prototype.get=get;
+        await sweepLibrary();
+        const survived=!!await libraryBook('a')&&lib().some(x=>x.id==='a');
+        LS.set('pos:a',2);LS.set('marks:a',[2]);a.old2new=[0,1,1,2];
+        LS.set('pos:starter',37);LS.set('marks:starter',[37]);
+        const set=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(k,v){if(k==='sr:migrating:a')throw Error('full');return set.call(this,k,v)};
+        const original=S.book;S.book=a;
+        await migrateOldBook(a);
+        const retry=noticeRetry.fn;
+        S.book=original;Storage.prototype.setItem=set;
+        await retry();
+        return [survived,LS.get('pos:a'),LS.get('marks:a'),LS.get('pos:starter'),LS.get('marks:starter')];
+      });
+      assert.deepEqual(result,[true,1,[1],37,[37]]);
+      await ctx.close();
+    }
     // 1. Damaged stored data: copied to a backup first, told once, readable parts survive.
     {
       const {ctx,p,errors}=await fresh();
@@ -220,7 +247,7 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       await p.locator('#library .book',{hasText:'Remove Two'}).locator('.rm').click();
       await p.locator('#rm-words').click();
       await p.waitForFunction(()=>!lib().some(x=>x.title==='Remove Two'));
-      // orphan body is recovered, tombstoned body is removed
+      // orphan body is recovered, interrupted reimport survives
       await p.evaluate(async()=>{
         await idb('readwrite',s=>s.put(textToBook('Orphan text survives.','Orphan book','orphan1'),'book:orphan1'));
         await idb('readwrite',s=>s.put(textToBook('Deleted by reader.','Deleted book','orphan2'),'book:orphan2'));
@@ -231,10 +258,10 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       const rec=state.lib.find(x=>x.id==='orphan1');
       assert.ok(rec&&rec.recovered===true,'orphan appears as recovered');
       assert.ok(state.b1&&state.b1.title==='Orphan book');
-      assert.equal(state.b2??null,null,'reader-deleted body is cleaned, not recovered');
-      assert.ok(!state.lib.some(x=>x.id==='orphan2'));
+      assert.ok(state.b2,'committed reimport survives a stale tombstone');
+      assert.ok(state.lib.some(x=>x.id==='orphan2'));
       assert.deepEqual(errors,[]);
-      checks.push('book removal confirmed, words asked, orphans recovered except deleted');
+      checks.push('book removal confirmed, words asked, orphans recovered including interrupted reimports');
       await ctx.close();
     }
     // 5. Delete everything: lists what goes, exports words, keeps analytics choice, wipes memory/tabs, resumes.
@@ -334,7 +361,7 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       assert.equal(failed.r[0].status,'unsaved');
       assert.equal(typeof failed.keys,'number');
       const halfBody=await p.evaluate(async()=>{const keys=await idb('readonly',s=>s.getAllKeys());let n=0;for(const k of keys){if(String(k).startsWith('book:')){const b=await idb('readonly',s=>s.get(k));if(b&&b.title==='half')n++}}return n});
-      assert.equal(halfBody,0,'failed import leaves no body behind');
+      assert.equal(halfBody,1,'index failure preserves the body for recovery');
       await p.evaluate(()=>{Storage.prototype.setItem=window.__realSet});
       // export says download started, and old client toast was "File saved"
       await p.locator('#b-results-close').click();
@@ -502,9 +529,9 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
     {
       const {ctx}=await fresh();
       const holder=await ctx.newPage();await holder.goto(base);await waitBoot(holder);
+      const victim=await ctx.newPage();await victim.goto(base);await waitBoot(victim);
       await holder.evaluate(()=>{window.__release=null;window.__held=new Promise(r=>{navigator.locks.request('speedready-state',()=>new Promise(rel=>{window.__release=rel;r()}))})});
       await holder.waitForFunction(()=>window.__release!==null,null,{polling:50});
-      const victim=await ctx.newPage();await victim.goto(base);await waitBoot(victim);
       await victim.evaluate(()=>{S.readNow=888;countRead()});
       await victim.waitForTimeout(100);
       await victim.close();
