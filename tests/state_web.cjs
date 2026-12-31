@@ -706,11 +706,12 @@ const waitBoot=async p=>{await p.locator('#splash').waitFor({state:'hidden',time
       },[text,places]);
       await put(p,'one two three four',true);
       const closed=await p.evaluate(async()=>{
-        await loadBook(await libraryBook('f:old.txt:18'));await withStateLock(()=>{});
-        S.i=3;show(false);S.wpm=403;clearTimeout(saveTimer);saveSync();
-        return [LS.get('pos:f:old.txt:18'),LS.get('marks:f:old.txt:18'),LS.get('prefs:f:old.txt:18',{}).wpm];
+        await loadBook(await libraryBook('f:old.txt:18'));
+        const converted=LS.get('clean:f:old.txt:18',false);
+        S.i=4;show(false);S.wpm=403;clearTimeout(saveTimer);saveSync();
+        return [converted,LS.get('pos:f:old.txt:18'),LS.get('marks:f:old.txt:18'),LS.get('prefs:f:old.txt:18',{}).wpm];
       });
-      assert.deepEqual(closed,[3,[2],403],'a tab closed right after opening an old book keeps the place and settings');
+      assert.deepEqual(closed,[true,4,[2],403],'an old book opens converted, so a tab closed right after a move keeps the place and settings');
       const lang=await p.evaluate(async()=>{
         const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='sr:library')throw Error('quota');return set.call(this,k,v)};
         const was=S.book.lang,first=(S.book.lang='fr',await saveLanguage(S.book));Storage.prototype.setItem=set;
