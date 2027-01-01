@@ -1725,8 +1725,8 @@ async function loadBook(book,startAt){
   await pause();
   const samePage=book.temporary&&book===S.book;
   if(S.book?.temporary&&!samePage)$('#sr-save')?.remove();
+  await changeBook(book,'open:'+book.id,()=>[]);   // moves old places before the book is shown, so a close right after a move keeps the place, and notices a book removed since it was read
   S.book=book;
-  changeBook(book,'open:'+book.id,()=>[]);   // not awaited: moves old places, and notices a book removed since it was read
   page.lang=book.lang||'und';page.dir=book.lang?(Reading.rtl(book.lang)?'rtl':'ltr'):'auto';
   page.classList.toggle('cjk',/^(zh|ja|th|lo|km|my)$/.test(book.lang));
   $('#rsvp').dir=page.dir;
