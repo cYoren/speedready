@@ -1,8 +1,33 @@
 <!-- Status: current. Last verified: 2026-12-29 (usage data, privacy and local checks against current main; live stores and consoles not rechecked). Owner: this file owns user-facing behaviour, install and checks; versions, store status and the shipped language pair are owned elsewhere, see AGENTS.md. -->
 
-# Speedready
+# Speedready: speed reading app for language learners (epub reader with word by word translation)
 
-Pacer and RSVP reader for epub/txt, built for language learners. GTK4 / libadwaita with a shared web reader for mobile and browsers.
+Speedready is a free, open source ebook reader that helps you read books in a foreign
+language faster. Open an epub or txt book and read it two ways: a **pacer**, where a
+highlight sweeps through the page at your speed, or **RSVP** (rapid serial visual
+presentation), where words flash one at a time. In beginner mode the translation of
+every unknown word sits above it, from an offline dictionary, and you can hear words
+and sentences pronounced offline. It is built for language learners who want to read
+real books, not flashcards alone: lookups are saved with their sentence and export to
+Anki.
+
+**Try it in your browser:** <https://speedready.vercel.app> ·
+**Android:** [Google Play](https://play.google.com/store/apps/details?id=io.github.cyoren.speedready) ·
+**iPhone and iPad:** [App Store](https://apps.apple.com/app/id6818031802) ·
+**Linux desktop:** build from source below (GTK4 and libadwaita).
+
+<p>
+  <img src="store/chrome/shot-1-pacer.png" alt="Speedready pacer mode highlighting text as you read" width="420">
+  <img src="store/chrome/shot-3-translations.png" alt="Word by word translations above unknown words in Speedready" width="420">
+</p>
+
+Web reader dictionary and interface languages: German, English, Spanish, French, Italian, Dutch,
+Polish, Portuguese, Russian and Swedish, with offline dictionary packs for every pair.
+Books can be in other languages too, and the reader can search and download free books
+from Project Gutenberg. See the web version section below for how the phone, browser
+and desktop readers relate.
+
+## Features
 
 - **Pacer**: the whole text on screen, a highlight sweeps through at your pace, read words dim behind it
 - **RSVP**: one word (or chunk) flashed at a time with a red pivot letter
@@ -295,7 +320,7 @@ The menu item **Support Speedready** opens Ko-fi; the About dialog links both pa
 
 ## Licence and name
 
-AGPL-3.0, see [LICENSE](LICENSE). A modified copy that people reach over a network has to publish its
+AGPL-3.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). Author: Gustavo Marcelino (medhub). A modified copy that people reach over a network has to publish its
 source to those users, which is the point of this licence for a hosted reader.
 
 The name, the logo and the store listings are not part of the grant: a fork ships under its own name.
